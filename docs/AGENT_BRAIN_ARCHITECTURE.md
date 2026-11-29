@@ -1,12 +1,14 @@
 # ATLAS portal agents: brain and autonomy architecture
 
-One super agent (IntelligenceOS) and three portal agents: Aila (CRM), VOYA (International) and KAIRO (Career Services).
+One super agent (NEXUS, in IntelligenceOS) and the portal agents: Aila (CRM), VOYA (International), KAIRO (Career Services), MIRA (HRMS), SAGE (LearnX), ARYA (Admissions) and NOVA (Dashboard).
+
+The Automation Advisor layer is built in Aila, VOYA, KAIRO, MIRA and SAGE. ARYA and NOVA follow the same pattern when their repositories are added.
 This document says what each agent must have so that it reads all of its portal's data, thinks about it and acts on it safely.
-Each layer below is built in all three portals, and IntelligenceOS checks every one of them from **Plugins → Portal agent brains**.
+Each layer below is built in every agent portal, and IntelligenceOS checks every one of them from **Plugins → Portal agent brains**.
 
 ## The six layers
 
-| # | Layer | What it is | Where it lives (CRM / International / Career Services) |
+| # | Layer | What it is | Where it lives (CRM / International / Career Services; HRMS `src/modules/mira/`, LearnX `services/sage/`) |
 |---|---|---|---|
 | 1 | **Data map** | Every collection or table, with record counts and recent activity. Read-only. | `AilaBrain.buildSchema` + `AilaDataMemory` / `agent.brain.js` / `src/agent/brain.js` |
 | 2 | **Brain** | A nightly snapshot: volumes, funnel, owners' workloads, workflow inventory, and **observations** (what is wrong, the question to ask, the fix). | Built at 2am IST, on first boot, and on demand (at most once per 5 minutes). Stored in settings. |
@@ -15,7 +17,7 @@ Each layer below is built in all three portals, and IntelligenceOS checks every 
 | 5 | **Automation Advisor** | Turns brain numbers into ranked recommendations: workflows and watchers, each with the evidence behind it. Adopting one creates a **draft**. | CRM `AilaAutomationAdvisor` · International `agent.advisor.js` · Career Services `src/agent/advisor.js` |
 | 6 | **Missions / watchers** | Standing prompts on a schedule. A watcher alerts only when something needs a person. | CRM `AgentMissionService` and the equivalents in the other portals |
 
-IntelligenceOS sits on top of all three portals:
+IntelligenceOS sits on top of all the portals:
 
 - **Plan:** read `*_brain`, then `*_automation_advice`.
 - **Delegate:** send work to the portal agent through `ask_*`. In this mode the agent only proposes.
@@ -53,7 +55,7 @@ IntelligenceOS sits on top of all three portals:
 
 ## Running it day to day
 
-- Every morning: open **Plugins → Portal agent brains**. All three portals should be Healthy.
+- Every morning: open **Plugins → Portal agent brains**. Every connected portal should be Healthy.
   - **Stale** means the portal's server or worker was down at 2am. Restart it, then press Refresh brain.
 - Weekly: review what the Advisor recommends, adopt what fits, and activate it after reviewing the drafts.
 - Ask the super agent questions like:
