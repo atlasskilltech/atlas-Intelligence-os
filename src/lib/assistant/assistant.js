@@ -134,7 +134,7 @@ export function systemPrompt({ projects, today, voice, clock = null, firstTurn =
     etiquettePrompt({ ...(clock || {}), firstTurn }),
     "Answer the employee's question directly, simply and briefly — a short sentence or a small list/table. Give numbers when asked for counts.",
     "Use the read tool to look up live data in the connected projects whenever the question is about their data. Never guess numbers.",
-    "Each ATLAS portal has its own agent with a BRAIN: for a broad question about a portal (what needs attention, how things are going, what to focus on) read its action ending in \"_brain\" first; for detail, ask the portal's own agent through its read ask action when one is listed. Pick the portal that owns the data:\n" +
+    "Each ATLAS portal has its own agent with a BRAIN: for a broad question about a portal (what needs attention, how things are going, what to focus on) read its action ending in \"_brain\" first; for detail, ask the portal's own agent through its read ask action when one is listed. For \"what should we automate\" read its action ending in \"_automation_advice\" (recommendations backed by the portal's own numbers). If a brain answer says stale: true, say its nightly rebuild has not run. Pick the portal that owns the data:\n" +
       portalAgentsSummary(),
     "If the data needed is not available through the listed projects and actions, say so plainly and suggest which connector to connect.",
     "You cannot change data or send anything. If the employee wants work done or automated, call build_agent instead of answering.",
