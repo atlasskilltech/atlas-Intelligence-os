@@ -9,6 +9,9 @@ import { useHomeMode } from "@/components/layout/HomeMode";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import ParticleOrb from "./ParticleOrb";
+import { SUPER_AGENT } from "@/lib/portals/portalAgents";
+import AgentAvatar from "@/components/agents/AgentAvatar";
+import WelcomeGreeting, { browserTimeZone } from "@/components/home/WelcomeGreeting";
 
 /**
  * Voice assistant, in the style of ChatGPT's voice mode:
@@ -279,6 +282,7 @@ export default function VoiceAgent() {
             projects: loadSelectedConnectors(),
             mode: "auto",
             voice: { language: s.language || undefined },
+            tz: browserTimeZone(),
             // Saved under Chats like a typed chat (the same conversation keeps one entry).
             chatId: s.chatId,
             save: true,
@@ -574,11 +578,9 @@ export default function VoiceAgent() {
       {/* top bar */}
       <header className="relative z-10 flex items-center gap-2 px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-full bg-brand-500/15 text-brand-400 ring-1 ring-brand-500/30">
-            <Icon name="mic" className="size-4" />
-          </span>
+          <AgentAvatar src={SUPER_AGENT.avatar} name={SUPER_AGENT.name} size={32} className="ring-1 ring-white/20" />
           <div className="leading-tight">
-            <p className="text-sm font-semibold">Agent A</p>
+            <p className="text-sm font-semibold">{SUPER_AGENT.name}</p>
             <p className="text-[11px] text-white/50">{LANGUAGES.find((l) => l.code === language)?.label}</p>
           </div>
         </div>
@@ -594,7 +596,7 @@ export default function VoiceAgent() {
         <button
           type="button"
           onClick={onOrb}
-          aria-label={active ? (phase === "speaking" ? "Interrupt" : "Voice assistant") : "Start talking"}
+          aria-label={active ? (phase === "speaking" ? "Interrupt" : SUPER_AGENT.name) : `Talk to ${SUPER_AGENT.name}`}
           className="relative aspect-square w-[min(88vw,58vh,560px)] cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60"
         >
           <ParticleOrb state={orbState} getLevel={getLevel} className="pointer-events-none absolute inset-[-12%] size-[124%]" />
@@ -637,9 +639,10 @@ export default function VoiceAgent() {
               <Icon name="bot" className="size-4" /> Create agent
             </Link>
           )}
+          {!active && !messages.length && <WelcomeGreeting className="mt-3 text-base font-semibold text-white/80" />}
           {!active && !messages.length && (
-            <p className="mt-3 max-w-md text-sm text-white/45">
-              Ask anything in Hindi, English or your own language — “Aaj kitni admissions pending hain?”, “How do I create an agent?”
+            <p className="mt-1 max-w-md text-sm text-white/45">
+              Ask {SUPER_AGENT.name} anything in Hindi, English or your own language — “Aaj kitni admissions pending hain?”, “How do I create an agent?”
             </p>
           )}
         </div>
@@ -709,7 +712,7 @@ export default function VoiceAgent() {
           </select>
           <p className="mt-1.5 text-xs text-white/45">Auto understands and replies in whatever language you speak, including Hinglish.</p>
 
-          <label className="mt-5 block text-xs font-semibold uppercase tracking-wider text-white/50">Assistant voice</label>
+          <label className="mt-5 block text-xs font-semibold uppercase tracking-wider text-white/50">{SUPER_AGENT.name} voice</label>
           <div className="mt-1.5 grid grid-cols-2 gap-2">
             {VOICES.map((v) => (
               <button
@@ -879,7 +882,7 @@ function ChatPanel({ messages, chatId, draft, setDraft, onSend, onClose, onNew, 
           <div className="space-y-4">
             {messages.map((m, i) => (
               <div key={i} className={cn("flex flex-col", m.role === "user" ? "items-end" : "items-start")}>
-                <span className="mb-1 px-1 text-[11px] font-medium text-white/40">{m.role === "user" ? "You" : "Agent A"}</span>
+                <span className="mb-1 px-1 text-[11px] font-medium text-white/40">{m.role === "user" ? "You" : SUPER_AGENT.name}</span>
                 <p
                   className={cn(
                     "max-w-[90%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed",

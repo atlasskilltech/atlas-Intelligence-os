@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="ARYA">
+<defs><radialGradient id="bg-arya" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#ea580c"/></radialGradient><clipPath id="c-arya"><circle cx="64" cy="64" r="62"/></clipPath></defs>
+<circle cx="64" cy="64" r="62" fill="url(#bg-arya)"/>
+<g clip-path="url(#c-arya)">
+<path d="M37 96c-5-30-3-66 27-66s32 36 27 66c-4-6-5-16-6-28-4-12-11-17-21-17s-17 5-21 17c-1 12-2 22-6 28z" fill="#1c1917"/><path d="M50 40c6-6 22-6 28 2" stroke="#1c1917" stroke-width="6" fill="none"/>
+<path d="M22 128c2-22 18-34 42-34s40 12 42 34z" fill="#431407"/>
+<rect x="57" y="82" width="14" height="14" rx="5" fill="#c6875e"/>
+<path d="M57 92l7 8 7-8" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="64" cy="64" rx="21" ry="24" fill="#c6875e"/>
+<ellipse cx="43" cy="66" rx="3.5" ry="5" fill="#c6875e"/><ellipse cx="85" cy="66" rx="3.5" ry="5" fill="#c6875e"/>
+
+
+<circle cx="56" cy="64" r="2.6" fill="#1f2937"/><circle cx="72" cy="64" r="2.6" fill="#1f2937"/>
+<path d="M52 56q4-3 8 0M68 56q4-3 8 0" stroke="#1c1917" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M58 76q6 5 12 0" stroke="#7f1d1d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="51" cy="72" r="3" fill="#f87171" opacity=".25"/><circle cx="77" cy="72" r="3" fill="#f87171" opacity=".25"/>
+
+<rect x="78" y="98" width="16" height="20" rx="2" fill="#fef3c7"/><rect x="82" y="96" width="8" height="4" rx="1" fill="#78716c"/><path d="M81 106h10M81 110h7" stroke="#a8a29e" stroke-width="1.5"/>
+</g></svg>

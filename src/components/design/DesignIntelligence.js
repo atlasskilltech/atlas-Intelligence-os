@@ -6,6 +6,7 @@ import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import ParticleOrb from "@/components/voice/ParticleOrb";
 import "./designintelligence.css";
+import { SUPER_AGENT } from "@/lib/portals/portalAgents";
 
 /**
  * Design Intelligence — preview of a calm, professional dark look for IntelligenceOS
@@ -53,7 +54,7 @@ const KPIS = {
 };
 
 const AGENTS = ["Admissions Daily Digest", "Lead Follow-up Nudger", "Fee Reminder", "Attendance Watch", "Placement Drive Sync", "Hostel Request Triage"];
-const TRIGGERS = ["Schedule", "Manual", "Webhook", "Agent A"];
+const TRIGGERS = ["Schedule", "Manual", "Webhook", SUPER_AGENT.name];
 const STATUSES = ["succeeded", "succeeded", "succeeded", "succeeded", "running", "failed", "approval"];
 
 const INITIAL_RUNS = [
@@ -62,7 +63,7 @@ const INITIAL_RUNS = [
   { id: 7, agent: "Fee Reminder", trigger: "Webhook", status: "approval", duration: "18s", started: "11 min ago" },
   { id: 6, agent: "Placement Drive Sync", trigger: "Manual", status: "succeeded", duration: "1m 06s", started: "23 min ago" },
   { id: 5, agent: "Attendance Watch", trigger: "Schedule", status: "failed", duration: "9s", started: "38 min ago" },
-  { id: 4, agent: "Hostel Request Triage", trigger: "Agent A", status: "succeeded", duration: "27s", started: "52 min ago" },
+  { id: 4, agent: "Hostel Request Triage", trigger: SUPER_AGENT.name, status: "succeeded", duration: "27s", started: "52 min ago" },
 ];
 
 const TOP_AGENTS = [
@@ -75,7 +76,7 @@ const TOP_AGENTS = [
 
 const NAV = [
   { section: null, items: [{ label: "Overview", icon: "home", active: true }, { label: "Agents", icon: "bot", count: 24 }, { label: "Runs", icon: "history" }, { label: "Logs", icon: "terminal" }, { label: "Connectors", icon: "plug", count: 9 }] },
-  { section: "Assistant", items: [{ label: "Agent A", icon: "mic", href: "/voice", badge: "Voice" }] },
+  { section: "Super agent", items: [{ label: SUPER_AGENT.name, icon: "mic", href: "/voice", badge: "Voice" }] },
   { section: "Admin", items: [{ label: "API usage", icon: "chart" }, { label: "Models", icon: "cpu" }, { label: "Users", icon: "user" }] },
 ];
 
@@ -490,8 +491,8 @@ function AgentAPanel() {
     <div className="di-panel di-in flex flex-col overflow-hidden" style={anim(260)}>
       <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
         <div>
-          <p className="text-[13px] font-semibold">Agent A</p>
-          <p className="text-[11px] text-[var(--faint)]">Voice & chat assistant</p>
+          <p className="text-[13px] font-semibold">{SUPER_AGENT.name}</p>
+          <p className="text-[11px] text-[var(--faint)]">{SUPER_AGENT.meaning}</p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300">
           <span className="di-live size-1.5 rounded-full bg-emerald-400 text-emerald-400" />
@@ -508,8 +509,8 @@ function AgentAPanel() {
       </div>
       <div className="px-5 pt-4">
         <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black/20 py-1.5 pl-3 pr-1.5 transition-colors focus-within:border-emerald-500/50">
-          <input placeholder="Ask Agent A…" className="min-w-0 flex-1 bg-transparent text-[13px] text-white placeholder:text-[var(--faint)] outline-none" />
-          <Link href="/voice" aria-label="Talk to Agent A" className="grid size-7 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/[0.06] hover:text-white">
+          <input placeholder={`Ask ${SUPER_AGENT.name}…`} className="min-w-0 flex-1 bg-transparent text-[13px] text-white placeholder:text-[var(--faint)] outline-none" />
+          <Link href="/voice" aria-label={`Talk to ${SUPER_AGENT.name}`} className="grid size-7 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/[0.06] hover:text-white">
             <Icon name="mic" className="size-4" />
           </Link>
         </div>
@@ -611,7 +612,7 @@ export default function DesignIntelligence() {
             <Kpi i={3} label="Hours saved" value={k.saved} suffix="h" delta={k.d[3]} spark={s.ok} hint="Estimated from manual task time" />
           </section>
 
-          {/* Chart + Agent A */}
+          {/* Chart + NEXUS (SUPER_AGENT) */}
           <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="di-panel di-in min-w-0" style={anim(200)}>
               <PanelHeader

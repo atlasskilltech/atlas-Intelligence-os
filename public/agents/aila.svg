@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="AILA">
+<defs><radialGradient id="bg-aila" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></radialGradient><clipPath id="c-aila"><circle cx="64" cy="64" r="62"/></clipPath></defs>
+<circle cx="64" cy="64" r="62" fill="url(#bg-aila)"/>
+<g clip-path="url(#c-aila)">
+<path d="M38 92c-6-26-4-62 26-62s32 36 26 62c-3-4-4-14-5-26-6-10-12-14-21-15-9 1-15 5-21 15-1 12-2 22-5 26z" fill="#2b1d16"/>
+<path d="M22 128c2-22 18-34 42-34s40 12 42 34z" fill="#064e3b"/>
+<rect x="57" y="82" width="14" height="14" rx="5" fill="#f1c09b"/>
+<path d="M57 92l7 8 7-8" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="64" cy="64" rx="21" ry="24" fill="#f1c09b"/>
+<ellipse cx="43" cy="66" rx="3.5" ry="5" fill="#f1c09b"/><ellipse cx="85" cy="66" rx="3.5" ry="5" fill="#f1c09b"/>
+
+
+<circle cx="56" cy="64" r="2.6" fill="#1f2937"/><circle cx="72" cy="64" r="2.6" fill="#1f2937"/>
+<path d="M52 56q4-3 8 0M68 56q4-3 8 0" stroke="#2b1d16" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M58 76q6 5 12 0" stroke="#7f1d1d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="51" cy="72" r="3" fill="#f87171" opacity=".25"/><circle cx="77" cy="72" r="3" fill="#f87171" opacity=".25"/>
+
+<path d="M40 64c0-18 10-28 24-28s24 10 24 28" stroke="#111827" stroke-width="4" fill="none"/><rect x="35" y="60" width="8" height="14" rx="3" fill="#111827"/><rect x="85" y="60" width="8" height="14" rx="3" fill="#111827"/><path d="M89 74c0 8-6 12-16 12" stroke="#111827" stroke-width="3" fill="none"/><circle cx="72" cy="86" r="3" fill="#111827"/>
+</g></svg>
