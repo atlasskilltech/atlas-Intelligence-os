@@ -6,7 +6,8 @@ import Button from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import Icon from "@/components/ui/Icon";
 import { Alert, Spinner } from "@/components/ui/States";
-import { SUPER_AGENT } from "@/lib/portals/portalAgents";
+import { SUPER_AGENT, avatarPath } from "@/lib/portals/portalAgents";
+import AgentAvatar from "@/components/agents/AgentAvatar";
 import { api } from "./ProjectsSection";
 
 const when = (iso) =>
@@ -105,7 +106,11 @@ export default function SuperMemorySection() {
   return (
     <Card className="mt-6">
       <CardHeader
-        title={`${SUPER_AGENT.name} super memory`}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <AgentAvatar src={SUPER_AGENT.avatar} name={SUPER_AGENT.name} size={24} /> {SUPER_AGENT.name} super memory
+          </span>
+        }
         description={`Every night (02:30–04:30 IST), after a plugin connects, and on demand, ${SUPER_AGENT.name} reads each connected portal agent's memory and brain and keeps a summary, so it understands every portal without asking. Personal values are never stored.`}
       />
       <CardBody className="space-y-3">
@@ -131,6 +136,7 @@ export default function SuperMemorySection() {
             {memory.portals.map((p) => (
               <li key={p.projectId} className="space-y-1 px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
+                  {p.persona && <AgentAvatar src={avatarPath(p.persona)} name={p.persona} size={22} />}
                   <span className="font-semibold text-ink">{p.portal}</span>
                   {p.persona && <span className="text-xs text-slate-500">{p.persona}</span>}
                   <Badge tone={TONE[p.status] || "warning"}>{LABEL[p.status] || p.status}</Badge>

@@ -10,6 +10,7 @@ import { Field, Input } from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Alert, EmptyState, Spinner } from "@/components/ui/States";
 import { pluginLogo } from "./pluginLogos";
+import AgentAvatar from "@/components/agents/AgentAvatar";
 import { portalAgentFor, portalPresets } from "@/lib/portals/portalAgents";
 
 export async function api(path, options) {
@@ -251,9 +252,15 @@ export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys
           {shown.map((p) => {
             const busy = busyId === p.id;
             const problem = p.enabled && p.status !== "connected";
+            const persona = portalAgentFor(p);
             return (
               <li key={p.id} className={`group relative flex items-center gap-3 py-3 ${!p.enabled ? "opacity-60" : ""}`}>
-                <ProjectAvatar name={p.name} baseUrl={p.baseUrl} className="size-10" />
+                <span className="relative shrink-0">
+                  <ProjectAvatar name={p.name} baseUrl={p.baseUrl} className="size-10" />
+                  {persona && (
+                    <AgentAvatar agent={persona} size={20} title={`${persona.persona} · ${persona.role}`} className="absolute -bottom-1 -right-1 ring-2 ring-surface" />
+                  )}
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
                     {/* The name is the row's link: the whole row is clickable. */}

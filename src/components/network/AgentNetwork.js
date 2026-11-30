@@ -1,0 +1,366 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import AgentAvatar, { STATUS_LABEL } from "@/components/agents/AgentAvatar";
+import Badge from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import Icon from "@/components/ui/Icon";
+import { cn } from "@/components/ui/cn";
+
+const POLL_MS = 5_000;
+const RADIUS = 36; // % of the square, from the centre
+
+const STATE_TONE = { working: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral" };
+const STATE_TEXT = {
+  working: "text-emerald-700",
+  waiting: "text-amber-700",
+  idle: "text-slate-500",
+  unreachable: "text-red-600",
+  offline: "text-slate-400",
+};
+const NODE_STATE = { working: "Working", waiting: "Waiting", idle: "Idle", unreachable: "Unreachable", offline: "Not connected" };
+const ACT_TONE = { started: "success", waiting: "warning", done: "neutral", failed: "danger" };
+const ACT_LABEL = { started: "Working", waiting: "Waiting", done: "Done", failed: "Failed" };
+
+function ago(iso, now) {
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return "—";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(t));
+}
+
+/** Where agent i of n sits on the circle (percent of the square), first one at the top. */
+export function nodePosition(i, n, radius = RADIUS) {
+  const a = (-90 + (i * 360) / n) * (Math.PI / 180);
+  return { x: 50 + radius * Math.cos(a), y: 50 + radius * Math.sin(a) };
+}
+
+export default function AgentNetwork({ initial }) {
+  const [net, setNet] = useState(initial);
+  const [error, setError] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const [now, setNow] = useState(() => Date.parse(initial?.generatedAt || "") || 0);
+  const timer = useRef(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/network", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      setNet(data.network);
+      setNow(Date.parse(data.network.generatedAt) || Date.now());
+      setError("");
+    } catch (err) {
+      setError(err.message || "Could not refresh.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const tick = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") load();
+    };
+    timer.current = setInterval(tick, POLL_MS);
+    return () => clearInterval(timer.current);
+  }, [load]);
+
+  useEffect(() => {
+    if (!openId) return;
+    const onKey = (e) => e.key === "Escape" && setOpenId(null);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openId]);
+
+  const agents = net?.agents || [];
+  const all = net ? [net.nexus, ...agents] : [];
+  const open = all.find((a) => a.id === openId) || null;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-extrabold tracking-tight text-brand-500">Agent Network</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            NEXUS and every ATLAS portal agent, live. Click an agent to see what it is doing, what waits for you and how fresh its memory is.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge tone="brand">{net?.counts?.connected ?? 0} of {agents.length} connected</Badge>
+          <Badge tone="success">{net?.counts?.working ?? 0} working</Badge>
+          <Badge tone="warning">{net?.counts?.waiting ?? 0} waiting for you</Badge>
+          <span className="inline-flex items-center gap-1.5 text-slate-500" title={error || "Updates every 5 seconds"}>
+            <span className={cn("size-2 rounded-full", error ? "bg-red-500" : "bg-emerald-500")} />
+            {error ? "Reconnecting…" : "Live"}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Card>
+          <NetworkGraph nexus={net?.nexus} agents={agents} onOpen={setOpenId} />
+        </Card>
+        <Feed feed={net?.feed || []} now={now} onOpen={setOpenId} />
+      </div>
+
+      {open && <Drawer agent={open} now={now} onClose={() => setOpenId(null)} />}
+    </div>
+  );
+}
+
+function NetworkGraph({ nexus, agents, onOpen }) {
+  const pos = agents.map((_, i) => nodePosition(i, agents.length));
+  return (
+    <div
+      className="relative mx-auto mb-12 mt-2 aspect-square w-full max-w-[620px] [--hub:clamp(56px,16vw,104px)] [--node:clamp(38px,10vw,64px)]"
+      role="group"
+      aria-label="Agent Network"
+    >
+      <div aria-hidden="true" className="absolute inset-[12%] rounded-full border border-dashed border-slate-200" />
+      <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 size-full">
+        {agents.map((a, i) => {
+          const working = a.state === "working";
+          return (
+            <line
+              key={a.id}
+              x1="50"
+              y1="50"
+              x2={pos[i].x}
+              y2={pos[i].y}
+              stroke={a.connected && a.state !== "offline" ? a.color : "currentColor"}
+              strokeOpacity={working ? 0.9 : a.connected ? 0.35 : 0.15}
+              strokeWidth={working ? 0.55 : 0.3}
+              strokeDasharray={a.connected ? undefined : "0.6 1.2"}
+              className={cn(!a.connected && "text-slate-400", working && "net-flow")}
+            />
+          );
+        })}
+      </svg>
+      {nexus && (
+        <Node agent={nexus} x={50} y={50} hub onOpen={onOpen} />
+      )}
+      {agents.map((a, i) => (
+        <Node key={a.id} agent={a} x={pos[i].x} y={pos[i].y} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+function Node({ agent, x, y, hub = false, onOpen }) {
+  const state = agent.connected ? agent.state : "offline";
+  const [roleName, roleWhere] = String(agent.role || "").split(" · ");
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(agent.id)}
+      className="group absolute z-10 flex w-[5rem] flex-col items-center rounded-xl p-1 text-center focus-visible:outline-2 focus-visible:outline-brand-500 sm:w-28"
+      // Centre the avatar (not the whole label block) on the point; 4px = the button's padding.
+      style={{ left: `${x}%`, top: `${y}%`, translate: `-50% calc(var(${hub ? "--hub" : "--node"}) / -2 - 4px)` }}
+      aria-label={`${agent.persona}, ${agent.role}: ${STATUS_LABEL[state]}`}
+    >
+      <AgentAvatar agent={agent} size={hub ? "var(--hub)" : "var(--node)"} status={state} className="transition-transform group-hover:scale-105" />
+      <span className="mt-1.5 flex flex-col items-center rounded-md bg-surface/90 px-1.5 py-0.5">
+        <span className={cn("font-bold leading-tight text-ink", hub ? "text-sm" : "text-xs sm:text-sm")}>{agent.persona}</span>
+        <span className="hidden text-[11px] leading-tight text-slate-500 sm:block">{roleName}</span>
+        <span className="hidden text-[10px] leading-tight text-slate-400 sm:block">{roleWhere}</span>
+        <span className={cn("mt-0.5 text-[9px] font-semibold uppercase leading-tight tracking-wide sm:text-[10px]", STATE_TEXT[state])}>
+          {NODE_STATE[state]}
+          {agent.waitingConfirmations > 0 ? (state === "waiting" ? ` · ${agent.waitingConfirmations}` : ` · ${agent.waitingConfirmations} to confirm`) : ""}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Feed({ feed, now, onOpen }) {
+  return (
+    <Card className="flex max-h-[680px] min-h-0 flex-col">
+      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <h2 className="text-sm font-semibold text-ink">What&apos;s happening now</h2>
+        <span className="text-xs text-slate-400">every 5 s</span>
+      </div>
+      {!feed.length ? (
+        <p className="px-4 py-6 text-sm text-slate-500">
+          No activity yet. Portals report here once they are connected and send activity (or NEXUS runs an agent).
+        </p>
+      ) : (
+        <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+          {feed.map((a) => (
+            <li key={`${a.agentId}:${a.id}`}>
+              <button type="button" onClick={() => onOpen(a.agentId)} className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50">
+                <AgentAvatar src={a.avatar} name={a.persona} size={28} className="mt-0.5" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold text-ink">{a.persona}</span>
+                    <Badge tone={ACT_TONE[a.state]} className="px-1.5 py-0 text-[10px]">{ACT_LABEL[a.state]}</Badge>
+                    <span className="ml-auto shrink-0 text-slate-400">{ago(a.at, now)}</span>
+                  </span>
+                  <span className="mt-0.5 block text-sm text-slate-700">{a.title}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function Drawer({ agent, now, onClose }) {
+  const state = agent.connected ? agent.state : "offline";
+  const isNexus = agent.id === "nexus";
+  const t = agent.today || {};
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`${agent.persona} details`}>
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-navy-900/40" onClick={onClose} />
+      <aside className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-surface shadow-2xl">
+        <div className="flex items-start gap-4 border-b border-slate-100 p-5">
+          <AgentAvatar agent={agent} size={64} status={state} pulse={false} />
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-bold text-ink">{agent.persona}</p>
+            <p className="text-sm text-slate-500">{agent.role}</p>
+            <p className="mt-0.5 text-xs text-slate-400">{agent.meaning}</p>
+            <div className="mt-2">
+              <Badge tone={STATE_TONE[state]}>{STATUS_LABEL[state]}</Badge>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100">
+            <Icon name="close" className="size-4" />
+          </button>
+        </div>
+
+        {!agent.connected ? (
+          <div className="space-y-3 p-5 text-sm text-slate-600">
+            <p>{agent.persona} ({agent.portal}) is not connected to IntelligenceOS yet, so NEXUS cannot see what it is doing.</p>
+            <Button href={agent.connectUrl || "/connectors"} size="sm">
+              <Icon name="plug" className="size-4" /> Connect {agent.portal}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-5 p-5 text-sm">
+            {state === "unreachable" && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">
+                The last check could not reach {agent.portal}{agent.pull?.error ? ` (${agent.pull.error})` : ""}. NEXUS tries again every minute.
+              </p>
+            )}
+            {!isNexus && agent.supportsActivity === false && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                {agent.portal} does not offer the {agent.persona.toLowerCase()}_activity action yet; only pushed activity is shown. Update the portal and re-sync.
+              </p>
+            )}
+
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Working on now</h3>
+              {agent.workingNow?.length ? (
+                <ul className="space-y-1.5">
+                  {agent.workingNow.map((a) => (
+                    <li key={a.id} className="flex items-center gap-2 text-slate-700">
+                      <span className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-500" /> {a.title}
+                      <span className="ml-auto shrink-0 text-xs text-slate-400">{ago(a.startedAt || a.at, now)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-500">Nothing in progress.</p>
+              )}
+            </section>
+
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Waiting for confirmation</h3>
+              {agent.waitingConfirmations > 0 ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-slate-700">
+                    {agent.waitingConfirmations} {isNexus ? "run" : "proposal"}
+                    {agent.waitingConfirmations === 1 ? "" : "s"} waiting for a person
+                  </span>
+                  {isNexus ? (
+                    <Button href="/runs?status=waiting_approval" size="sm" variant="secondary">Review approvals</Button>
+                  ) : (
+                    (agent.confirmUrl || agent.portalUrl) && (
+                      <Button href={agent.confirmUrl || agent.portalUrl} target="_blank" rel="noopener noreferrer" size="sm" variant="secondary">
+                        Confirm in {agent.portal}
+                      </Button>
+                    )
+                  )}
+                </div>
+              ) : (
+                <p className="text-slate-500">Nothing waiting.</p>
+              )}
+            </section>
+
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Today</h3>
+              <dl className="grid grid-cols-5 gap-2 text-center">
+                {[
+                  ["Asks", t.asks],
+                  ["Proposals", t.proposals],
+                  ["Actions", t.actions],
+                  [isNexus ? "Runs" : "Missions", t.missions],
+                  ["Failures", t.failures],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-slate-50 px-1 py-2">
+                    <dd className={cn("text-base font-bold", k === "Failures" && v ? "text-red-600" : "text-ink")}>{v ?? 0}</dd>
+                    <dt className="text-[10px] text-slate-500">{k}</dt>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Recent activity</h3>
+              {agent.recent?.length ? (
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
+                  {agent.recent.map((a) => (
+                    <li key={a.id} className="flex items-start gap-2 px-3 py-2">
+                      <Badge tone={ACT_TONE[a.state]} className="mt-0.5 px-1.5 py-0 text-[10px]">{ACT_LABEL[a.state]}</Badge>
+                      <span className="min-w-0 flex-1 text-slate-700">
+                        {a.title}
+                        {a.count != null && <span className="text-slate-400"> · {a.count}</span>}
+                      </span>
+                      <span className="shrink-0 text-xs text-slate-400">{ago(a.at, now)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-500">No activity reported yet.</p>
+              )}
+            </section>
+
+            <section>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Brain &amp; memory</h3>
+              {agent.memory ? (
+                <ul className="space-y-1 text-slate-600">
+                  <li>{isNexus ? "Super memory built" : "NEXUS last read its memory"}: {ago(agent.memory.fetchedAt, now)}</li>
+                  {!isNexus && <li>Portal memory built: {ago(agent.memory.portalBuiltAt, now)}</li>}
+                </ul>
+              ) : (
+                <p className="text-slate-500">Not in the NEXUS super memory yet.</p>
+              )}
+            </section>
+
+            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              {isNexus ? (
+                <>
+                  <Button href="/voice" size="sm"><Icon name="mic" className="size-4" /> Talk to NEXUS</Button>
+                  <Button href="/runs" size="sm" variant="secondary">All runs</Button>
+                </>
+              ) : (
+                <>
+                  {agent.portalUrl && (
+                    <Button href={agent.portalUrl} target="_blank" rel="noopener noreferrer" size="sm">Open {agent.portal}</Button>
+                  )}
+                  <Link href={`/connectors/projects/${agent.projectId}`} className="inline-flex h-8 items-center text-xs font-medium text-brand-600 hover:underline">
+                    Plugin details
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}

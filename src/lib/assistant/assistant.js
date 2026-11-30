@@ -10,6 +10,7 @@ import { toFunctionName } from "../tools/registry.js";
 import { getLearnedMemory, forgetItem, rememberItem } from "../memory/learnedMemory.js";
 import { lookupMemory, summarizeSuperMemory } from "../memory/memoryCore.js";
 import { readSuperMemory } from "../memory/superMemory.js";
+import { buildNetwork, summarizeForTool } from "../activity/agentNetwork.js";
 import { etiquettePrompt } from "./etiquette.js";
 import { clockContext } from "./greeting.js";
 
@@ -31,6 +32,7 @@ const READ_TOOL_ID = "atlas_project.read";
 const READ_FN = toFunctionName(READ_TOOL_ID);
 const BUILD_AGENT_FN = "build_agent";
 const MEMORY_FNS = new Set(["memory_lookup", "remember", "forget"]);
+const ACTIVITY_FN = "agents_activity";
 const LEARNED_PROMPT_MAX = 40;
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}… [truncated ${s.length - n} characters]` : s);
@@ -102,6 +104,20 @@ export const MEMORY_TOOLS = [
   },
 ];
 
+/** NEXUS sees every agent's live activity (docs/AGENT_ACTIVITY.md C5). Read-only. */
+export const ACTIVITY_TOOL = {
+  name: ACTIVITY_FN,
+  description:
+    "What NEXUS and every ATLAS portal agent (AILA, KAIRO, VOYA, NOVA, MIRA, SAGE, ARYA) is doing right now: status (working / waiting / idle / unreachable), " +
+    "what each is working on, proposals waiting for a person to confirm, today's counts and the last few activities. Use it for questions like " +
+    "\"what are my agents doing?\", \"is AILA busy?\" or \"anything waiting for confirmation?\".",
+  parameters: {
+    type: "object",
+    additionalProperties: false,
+    properties: { persona: { type: "string", maxLength: 20, description: "Optional: one agent's name, e.g. AILA. Leave out for all agents." } },
+  },
+};
+
 /** The learned memory block of the prompt (this person's items + org rules). Pure. */
 export function learnedMemoryText({ personal = [], org = [] } = {}) {
   const fmt = (x) => `- [${x.id}] ${x.text}`;
@@ -127,7 +143,7 @@ export function voiceRules(language) {
   ].join("\n");
 }
 
-export function systemPrompt({ projects, today, voice, clock = null, firstTurn = true, memorySummary = "", learned = "", memory = false }) {
+export function systemPrompt({ projects, today, voice, clock = null, firstTurn = true, memorySummary = "", learned = "", memory = false, activity = false }) {
   return [
     `You are ${SUPER_AGENT.name} (${SUPER_AGENT.meaning}), the IntelligenceOS super agent for ATLAS SkillTech University employees. You work across every ATLAS portal's own agent.`,
     clock?.localTimeText ? `Today is ${today}; the person's local time is ${clock.localTimeText}.` : `Today is ${today} (Asia/Kolkata).`,
@@ -146,6 +162,11 @@ export function systemPrompt({ projects, today, voice, clock = null, firstTurn =
       ? [
           "MEMORY: you remember across conversations. Use memory_lookup for portal structure, vocabularies and anything people taught you. " +
             "Call remember only when the person asks you to remember something or clearly states a stable preference; call forget when they ask. Thank them when they teach or correct you.",
+        ]
+      : []),
+    ...(activity
+      ? [
+          `AGENT ACTIVITY: for "what are my agents doing / is any agent busy / what is waiting for confirmation" questions call ${ACTIVITY_FN} and answer from it (who is working on what, what waits for a person, today's counts). Never invent activity.`,
         ]
       : []),
     ...(memorySummary ? [memorySummary] : []),
@@ -169,6 +190,7 @@ const DEFAULT_DEPS = {
   describe: (opts) => describeProjects("read", opts),
   callRead: (opts) => callAction({ ...opts, tool: "read" }),
   readParameters: () => EXECUTORS[READ_TOOL_ID]?.parameters,
+  activity: async (actor, args) => summarizeForTool(await buildNetwork({ actor }), args),
 };
 
 /**
@@ -210,6 +232,7 @@ export async function answerQuestion(
   }
   if (mode !== "ask") tools.push(BUILD_AGENT_TOOL);
   if (deps.memory) tools.push(...MEMORY_TOOLS);
+  if (deps.activity) tools.push(ACTIVITY_TOOL);
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: clock.tz }).format(now);
   const prior = cleanHistory(history);
@@ -223,6 +246,7 @@ export async function answerQuestion(
         clock,
         firstTurn: !prior.length,
         memory: !!deps.memory,
+        activity: !!deps.activity,
         memorySummary: mem ? summarizeSuperMemory(mem.superStore) : "",
         learned: mem ? learnedMemoryText(mem.learned) : "",
       }),
@@ -261,7 +285,13 @@ export async function answerQuestion(
     messages.push({ role: "assistant", content: res.text || "", toolCalls: calls });
     for (const call of calls) {
       let payload;
-      if (MEMORY_FNS.has(call.name) && deps.memory) {
+      if (call.name === ACTIVITY_FN && deps.activity) {
+        try {
+          payload = { ok: true, result: await deps.activity(actor, { persona: call.arguments?.persona || null }) };
+        } catch (err) {
+          payload = { ok: false, error: safeText(err?.publicMessage || err?.message || "Agent activity is not available right now.") };
+        }
+      } else if (MEMORY_FNS.has(call.name) && deps.memory) {
         payload = await runMemoryTool(call, { actor, deps, mem, learnedItems });
       } else if (call.name !== READ_FN) {
         payload = { ok: false, error: `Unknown tool "${call.name}". Only read-only lookups are possible here.` };

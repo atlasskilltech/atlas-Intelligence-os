@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="KAIRO">
+<defs><radialGradient id="bg-kairo" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#d97706"/></radialGradient><clipPath id="c-kairo"><circle cx="64" cy="64" r="62"/></clipPath></defs>
+<circle cx="64" cy="64" r="62" fill="url(#bg-kairo)"/>
+<g clip-path="url(#c-kairo)">
+
+<path d="M22 128c2-22 18-34 42-34s40 12 42 34z" fill="#1f2937"/>
+<rect x="57" y="82" width="14" height="14" rx="5" fill="#c98b62"/>
+<path d="M57 92l7 8 7-8" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="64" cy="64" rx="21" ry="24" fill="#c98b62"/>
+<ellipse cx="43" cy="66" rx="3.5" ry="5" fill="#c98b62"/><ellipse cx="85" cy="66" rx="3.5" ry="5" fill="#c98b62"/>
+<path d="M41 60c-1-20 9-31 23-31 14 0 24 10 23 29-6-10-16-14-30-12-6 1-11 6-16 14z" fill="#111827"/>
+
+<circle cx="56" cy="64" r="2.6" fill="#1f2937"/><circle cx="72" cy="64" r="2.6" fill="#1f2937"/>
+<path d="M52 56q4-3 8 0M68 56q4-3 8 0" stroke="#111827" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M58 76q6 5 12 0" stroke="#7f1d1d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="51" cy="72" r="3" fill="#f87171" opacity=".25"/><circle cx="77" cy="72" r="3" fill="#f87171" opacity=".25"/>
+
+<path d="M64 98l-5 6 5 22 5-22z" fill="#dc2626"/><path d="M59 98h10l-5 6z" fill="#b91c1c"/>
+</g></svg>

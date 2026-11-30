@@ -31,7 +31,13 @@ const ENV_HOSTS = {
 export const SUPER_AGENT = Object.freeze({
   name: "NEXUS",
   meaning: "Networked Executive for Unified Systems",
+  role: "Super Agent · IntelligenceOS",
+  color: "#4f46e5",
+  avatar: "/agents/nexus.svg",
 });
+
+/** Avatar file of a persona (public/agents/<name>.svg — approved art, never redrawn). */
+export const avatarPath = (persona) => `/agents/${String(persona || "").toLowerCase()}.svg`;
 
 export const PORTAL_AGENTS = [
   {
@@ -43,6 +49,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_aila",
     brainAction: "aila_brain",
     memoryAction: "aila_memory",
+    activityAction: "aila_activity",
+    role: "Lead Assistant · CRM",
+    color: "#059669",
+    avatar: "/agents/aila.svg",
     nameMatch: /\bcrm\b/i,
     preset: {
       baseUrl: "https://uat-crm.atlasskilltech.app/api/intos/v1",
@@ -59,6 +69,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_kairo",
     brainAction: "kairo_brain",
     memoryAction: "kairo_memory",
+    activityAction: "kairo_activity",
+    role: "Placements · Career Services",
+    color: "#d97706",
+    avatar: "/agents/kairo.svg",
     nameMatch: /career\s*(services|connect)/i,
     preset: {
       baseUrl: "https://uat-careerconnect.atlasskilltech.app/api/intos/v1",
@@ -75,6 +89,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_voya",
     brainAction: "voya_brain",
     memoryAction: "voya_memory",
+    activityAction: "voya_activity",
+    role: "Global Mobility · International",
+    color: "#0284c7",
+    avatar: "/agents/voya.svg",
     nameMatch: /international/i,
     // No preset yet: the International host is set per install.
     preset: ENV_HOSTS.international
@@ -90,6 +108,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_nova",
     brainAction: "nova_brain",
     memoryAction: "nova_memory",
+    activityAction: "nova_activity",
+    role: "Insights · Dashboard",
+    color: "#7e22ce",
+    avatar: "/agents/nova.svg",
     nameMatch: /\bdashboard\b/i,
     preset: {
       baseUrl: "https://uat-dashboard.atlasskilltech.app/agent-api",
@@ -106,6 +128,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_mira",
     brainAction: "mira_brain",
     memoryAction: "mira_memory",
+    activityAction: "mira_activity",
+    role: "People Partner · HRMS",
+    color: "#db2777",
+    avatar: "/agents/mira.svg",
     nameMatch: /\b(hrms|hr)\b/i,
     preset: {
       baseUrl: "https://uat-hr.atlasskilltech.app/agent-api",
@@ -122,6 +148,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_sage",
     brainAction: "sage_brain",
     memoryAction: "sage_memory",
+    activityAction: "sage_activity",
+    role: "Learning Guide · LearnX",
+    color: "#0f766e",
+    avatar: "/agents/sage.svg",
     nameMatch: /learn\s*x/i,
     preset: {
       baseUrl: ENV_HOSTS.learnx || "https://uat-learnx.atlasskilltech.app/agent-api",
@@ -139,6 +169,10 @@ export const PORTAL_AGENTS = [
     askAction: "ask_arya",
     brainAction: "arya_brain",
     memoryAction: "arya_memory",
+    activityAction: "arya_activity",
+    role: "Admissions Guide · Admissions",
+    color: "#ea580c",
+    avatar: "/agents/arya.svg",
     nameMatch: /admissions?\b/i,
     preset: {
       baseUrl: ENV_HOSTS.admissions || "https://uat-admissions.atlasskilltech.app/agent-api",
@@ -154,6 +188,7 @@ for (const p of PORTAL_AGENTS) {
   BY_ACTION.set(p.askAction, p);
   BY_ACTION.set(p.brainAction, p);
   BY_ACTION.set(p.memoryAction, p);
+  BY_ACTION.set(p.activityAction, p);
 }
 
 /** Connect-form presets, in display order (only portals with a known or placeholder URL). */
@@ -209,5 +244,6 @@ export function portalAgentTag(project) {
   if (ids.has(p.askAction)) parts.push(`ask via "${p.askAction}"`);
   if (ids.has(p.brainAction)) parts.push(`brain "${p.brainAction}"`);
   if (ids.has(p.memoryAction)) parts.push(`memory "${p.memoryAction}"`);
+  if (ids.has(p.activityAction)) parts.push(`activity "${p.activityAction}"`);
   return ` [${parts.join(", ")}]`;
 }

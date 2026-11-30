@@ -48,6 +48,49 @@ Name meanings are recorded in the registry (`meaning`). The `NEXT_PUBLIC_*` host
 browser); set them for production. Without one, LearnX and Admissions use their UAT hosts and
 International gets no preset.
 
+## Avatars, live activity and the Agent Network
+
+Every agent has a persona avatar (approved art, copied byte-for-byte into `public/agents/<name>.svg`;
+never redrawn), a role label and a colour, all in the registry (`avatar`, `role`, `color`;
+`SUPER_AGENT` for NEXUS). `components/agents/AgentAvatar.js` draws one with a status ring
+(green pulse working · amber waiting · grey idle · red unreachable · greyed not connected); it is
+used on the plugin rows, the project's agents card, the super-memory and brain cards, the NEXUS
+voice header and the Agent Network.
+
+| Agent | Role | Colour | Activity action |
+|---|---|---|---|
+| NEXUS | Super Agent · IntelligenceOS | `#4f46e5` | (its own runs) |
+| AILA | Lead Assistant · CRM | `#059669` | `aila_activity` |
+| KAIRO | Placements · Career Services | `#d97706` | `kairo_activity` |
+| VOYA | Global Mobility · International | `#0284c7` | `voya_activity` |
+| NOVA | Insights · Dashboard | `#7e22ce` | `nova_activity` |
+| MIRA | People Partner · HRMS | `#db2777` | `mira_activity` |
+| SAGE | Learning Guide · LearnX | `#0f766e` | `sage_activity` |
+| ARYA | Admissions Guide · Admissions | `#ea580c` | `arya_activity` |
+
+**Activity contract** (full spec: [AGENT_ACTIVITY.md](AGENT_ACTIVITY.md)):
+
+- **Push** — a signed §2b event `agent.activity` with `data.activity` (`{ id, kind, state, title,
+  ref, count, durationMs, actorRole, startedAt, endedAt, link }`) and `data.status`
+  (`{ state, workingNow, waitingConfirmations, lastActivityAt, confirmUrl? }`). IntelligenceOS keeps
+  a ring of the last 200 activities per project on its mirror (deduped by id; a `done`/`failed`
+  row replaces the `started` row with the same `ref`) and the newest status (push vs pull: newer
+  wins). Activity events are kept out of the agent change log.
+- **Pull** — a GET read action `<agent>_activity` (`since`, `limit`), answering
+  `{ persona, status, today: { asks, proposals, actions, missions, failures }, recent: [...] }`.
+  IntelligenceOS pulls it with the project key (and "super memory runs as" for delegated portals)
+  only when the mirror is older than 60 s, single-flight per project, time-boxed; a failed pull is
+  recorded and shown as **unreachable**.
+- Titles never carry personal values; IntelligenceOS scrubs them again (emails, phones, 6+ digit
+  numbers, PAN) and keeps only same-site https links (`confirmUrl`, `link`).
+
+**Agent Network** (`/network`, any signed-in user): NEXUS in the centre, the seven portal agents
+around it, a dashed line that flows while an agent works, a "What's happening now" feed refreshed
+every 5 s (`GET /api/network`, `lib/activity/agentNetwork.js`), and a drawer per agent with status,
+waiting confirmations (link to the portal's confirm page), today's counts, recent activity, memory
+freshness and Open portal. NEXUS's own activity comes from its runs. NEXUS answers "what are my
+agents doing?" with the read-only tool `agents_activity` (bounded summary per agent).
+
 ## What each portal covers
 
 | Agent | Data it owns | Key scopes to tick on the portal's key |

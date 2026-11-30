@@ -10,6 +10,7 @@ import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import ParticleOrb from "./ParticleOrb";
 import { SUPER_AGENT } from "@/lib/portals/portalAgents";
+import AgentAvatar from "@/components/agents/AgentAvatar";
 import WelcomeGreeting, { browserTimeZone } from "@/components/home/WelcomeGreeting";
 
 /**
@@ -577,9 +578,7 @@ export default function VoiceAgent() {
       {/* top bar */}
       <header className="relative z-10 flex items-center gap-2 px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-full bg-brand-500/15 text-brand-400 ring-1 ring-brand-500/30">
-            <Icon name="mic" className="size-4" />
-          </span>
+          <AgentAvatar src={SUPER_AGENT.avatar} name={SUPER_AGENT.name} size={32} className="ring-1 ring-white/20" />
           <div className="leading-tight">
             <p className="text-sm font-semibold">{SUPER_AGENT.name}</p>
             <p className="text-[11px] text-white/50">{LANGUAGES.find((l) => l.code === language)?.label}</p>
