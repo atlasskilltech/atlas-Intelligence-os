@@ -205,7 +205,7 @@ export async function describeProjects(kind, { userEmail = null, onlyIds = null 
     const { actions } = await actionsFor(p, userEmail);
     const acts = actions.filter(ofKind(kind));
     if (!acts.length) continue;
-    lines.push(`Project "${p.id}" — ${p.name}${portalAgentTag({ name: p.name, actions })}`);
+    lines.push(`Project "${p.id}" — ${p.name}${portalAgentTag({ name: p.name, baseUrl: p.baseUrl, portalAgentId: p.portalAgentId, actions })}`);
     for (const a of acts) lines.push(`  - action "${a.id}": ${a.name}${a.description ? ` — ${a.description}` : ""}${paramText(a)}`);
   }
   return lines.length ? `Connected projects (* = required):\n${lines.join("\n")}` : "";

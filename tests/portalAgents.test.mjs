@@ -68,6 +68,49 @@ test("portalAgentFor: actions win over the name, name is the fallback", () => {
   assert.equal(reg.portalAgentFor(null), null);
 });
 
+test("portalAgentFor: explicit portalAgentId wins, even for a renamed plugin or wrong-looking name", () => {
+  // The exact failure reported: ARYA/KAIRO plugins renamed away from the keyword,
+  // with manifests that do not carry the branded action ids.
+  assert.equal(reg.portalAgentFor({ portalAgentId: "career_services", name: "Placements Portal", manifest: { actions: [{ id: "list_drives" }] } }).persona, "KAIRO");
+  assert.equal(reg.portalAgentFor({ portalAgentId: "admissions", name: "Admission Enquiry Bot", manifest: { actions: [{ id: "list_applications" }] } }).persona, "ARYA");
+  // An explicit id overrides both a conflicting name and conflicting actions.
+  assert.equal(reg.portalAgentFor({ portalAgentId: "career_services", name: "ATLAS CRM", actions: [{ id: "ask_aila" }] }).persona, "KAIRO");
+  // An unknown/garbage id is ignored and the usual fallbacks still apply.
+  assert.equal(reg.portalAgentFor({ portalAgentId: "not_a_real_agent", name: "ATLAS CRM" }).persona, "AILA");
+  assert.equal(reg.portalAgentFor({ portalAgentId: "", name: "ATLAS Admissions" }).persona, "ARYA");
+});
+
+test("portalAgentFor: a preset host recognises an existing connection with no id and a renamed plugin", () => {
+  // Existing ARYA/KAIRO connections (made from the preset, so on the preset host)
+  // are recognised without reconnecting, even when renamed and with generic actions.
+  assert.equal(reg.portalAgentFor({ name: "Placements Portal", baseUrl: "https://uat-careerconnect.atlasskilltech.app/api/intos/v1", manifest: { actions: [{ id: "list_drives" }] } }).persona, "KAIRO");
+  assert.equal(reg.portalAgentFor({ name: "Admission Bot", baseUrl: "https://uat-admissions.atlasskilltech.app/agent-api" }).persona, "ARYA");
+  // Host is checked only after branded actions: a real branded action still wins.
+  assert.equal(reg.portalAgentFor({ name: "x", baseUrl: "https://uat-careerconnect.atlasskilltech.app/api/intos/v1", actions: [{ id: "nova_brain" }] }).persona, "NOVA");
+  // A non-preset host falls through to the name.
+  assert.equal(reg.portalAgentFor({ name: "ATLAS CRM", baseUrl: "https://crm.example.edu/agent-api" }).persona, "AILA");
+  assert.equal(reg.portalAgentFor({ name: "Totally Custom", baseUrl: "https://unknown.example.com/x" }), null);
+});
+
+test("portalAgentFor: AILA and NOVA recognition is unchanged (regression guard)", () => {
+  assert.equal(reg.portalAgentFor({ name: "ATLAS CRM" }).persona, "AILA");
+  assert.equal(reg.portalAgentFor({ name: "Insight Dashboard" }).persona, "NOVA"); // the real NOVA plugin name
+  assert.equal(reg.portalAgentFor({ portalAgentId: "crm", name: "ATLAS CRM" }).persona, "AILA");
+  assert.equal(reg.portalAgentFor({ name: "Insight Dashboard", baseUrl: "https://uat-dashboard.atlasskilltech.app/agent-api" }).persona, "NOVA");
+});
+
+test("every connectable preset carries a stable portalAgentId equal to its agent id, and isPortalAgentId agrees", () => {
+  for (const pr of reg.portalPresets()) {
+    assert.equal(pr.portalAgentId, pr.id, pr.id);
+    assert.equal(reg.isPortalAgentId(pr.portalAgentId), true, pr.id);
+    assert.equal(reg.getPortalAgent(pr.portalAgentId).persona, pr.persona, pr.id);
+  }
+  assert.equal(reg.isPortalAgentId("career_services"), true);
+  assert.equal(reg.isPortalAgentId("admissions"), true);
+  assert.equal(reg.isPortalAgentId("nope"), false);
+  assert.equal(reg.isPortalAgentId(null), false);
+});
+
 test("portalAgentTag names only the actions the project actually exposes", () => {
   assert.equal(reg.portalAgentTag({ name: "ATLAS HRMS", actions: [{ id: "ask_mira" }, { id: "mira_brain" }] }), ' [portal agent MIRA, ask via "ask_mira", brain "mira_brain"]');
   assert.equal(reg.portalAgentTag({ name: "ATLAS HRMS", actions: [] }), " [portal agent MIRA]");

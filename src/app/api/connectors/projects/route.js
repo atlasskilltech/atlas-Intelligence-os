@@ -20,7 +20,7 @@ export async function GET() {
 export async function POST(request) {
   try {
     const body = await readJsonBody(request);
-    const rec = await connectProject((await getActor()), { name: body.name, baseUrl: body.baseUrl, key: body.key, delegated: body.delegated === true });
+    const rec = await connectProject((await getActor()), { name: body.name, baseUrl: body.baseUrl, key: body.key, delegated: body.delegated === true, portalAgentId: body.portalAgentId });
     // Two-way projects: register our event callback (best effort; outcome on the project).
     if (rec.manifest?.events) await registerEvents(rec.id).catch(() => null);
     // Projects that list our agents (§2c) get them now.

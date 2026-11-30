@@ -5,6 +5,7 @@ import { decryptSecret, encryptSecret } from "../../security/secretBox.js";
 import { readJson, updateJson } from "../../storage/jsonFile.js";
 import { parseBody } from "../http/parseBody.js";
 import { safeFetch } from "../http/safeFetch.js";
+import { isPortalAgentId } from "../../portals/portalAgents.js";
 import { ManifestError, parseManifest } from "./manifest.js";
 
 /**
@@ -165,7 +166,7 @@ async function mutate(id, fn) {
   });
 }
 
-export async function connectProject(actor, { name, baseUrl, key, delegated = false }) {
+export async function connectProject(actor, { name, baseUrl, key, delegated = false, portalAgentId = null }) {
   requireAdmin(actor);
   const fields = {};
   const attempt = (f) => {
@@ -196,6 +197,8 @@ export async function connectProject(actor, { name, baseUrl, key, delegated = fa
       baseUrl: url,
       enabled: true,
       delegated: delegated === true,
+      // Stable agent identity from the Connect form preset; survives renames.
+      portalAgentId: isPortalAgentId(portalAgentId) ? portalAgentId : null,
       keyBox,
       keyLast4: k.slice(-4),
       manifest,
@@ -233,7 +236,7 @@ export async function syncProject(actor, id) {
 }
 
 /** Rename, enable/disable, or replace the key (the new key is checked first). */
-export async function updateProject(actor, id, { name, enabled, key, delegated } = {}) {
+export async function updateProject(actor, id, { name, enabled, key, delegated, portalAgentId } = {}) {
   requireAdmin(actor);
   const p = await getProject(id);
   let keyPatch = {};
@@ -250,6 +253,8 @@ export async function updateProject(actor, id, { name, enabled, key, delegated }
     ...(n ? { name: n } : {}),
     ...(typeof enabled === "boolean" ? { enabled } : {}),
     ...(typeof delegated === "boolean" ? { delegated } : {}),
+    // Allow an admin to set/correct the stable agent identity without reconnecting.
+    ...(portalAgentId !== undefined ? { portalAgentId: isPortalAgentId(portalAgentId) ? portalAgentId : null } : {}),
     updatedAt: new Date().toISOString(),
     updatedBy: actor.id,
   }));
