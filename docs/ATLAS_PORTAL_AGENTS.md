@@ -35,7 +35,7 @@ them into its **super memory**. The canonical reference is
 |---|---|---|---|---|---|---|
 | **AILA** | ATLAS CRM | ATLAS Intelligent Lead Assistant | `https://uat-crm.atlasskilltech.app/api/intos/v1` | No (preset unticked) | `ask_aila` | `aila_brain` |
 | **KAIRO** | ATLAS Career Services | Knowledge & AI for Internships, Recruitment & Opportunities | `https://uat-careerconnect.atlasskilltech.app/api/intos/v1` | No (preset unticked) | `ask_kairo` | `kairo_brain` |
-| **VOYA** | ATLAS International | Virtual Overseas & Year-Abroad Assistant | per install — `NEXT_PUBLIC_ATLAS_INTERNATIONAL_AGENT_URL` (no preset otherwise) | Yes | `ask_voya` | `voya_brain` |
+| **VOYA** | ATLAS International | Virtual Overseas & Year-Abroad Assistant | `https://progression.atlasskilltech.app/api/intos/v1` (`NEXT_PUBLIC_ATLAS_INTERNATIONAL_AGENT_URL` overrides) | Yes | `ask_voya` | `voya_brain` |
 | **NOVA** | ATLAS Dashboard | Navigating Operations, Visibility & Academics | `https://uat-dashboard.atlasskilltech.app/agent-api` | Yes | `ask_nova` | `nova_brain` |
 | **MIRA** | ATLAS HRMS | My Intelligent Resource Assistant | `https://uat-hr.atlasskilltech.app/agent-api` | Yes | `ask_mira` | `mira_brain` |
 | **SAGE** | ATLAS LearnX | Smart Academic Guide for Education | `https://uat-learnx.atlasskilltech.app/agent-api` (override: `NEXT_PUBLIC_ATLAS_LEARNX_AGENT_URL`) | Yes | `ask_sage` | `sage_brain` |
@@ -46,7 +46,7 @@ builds; the project is then matched to its agent by name, and the planner is tol
 
 Name meanings are recorded in the registry (`meaning`). The `NEXT_PUBLIC_*` host overrides are read at **build time** (the Connect form runs in the
 browser); set them for production. Without one, LearnX and Admissions use their UAT hosts and
-International gets no preset.
+International uses `https://progression.atlasskilltech.app/api/intos/v1`.
 
 ## Avatars, live activity and the Agent Network
 

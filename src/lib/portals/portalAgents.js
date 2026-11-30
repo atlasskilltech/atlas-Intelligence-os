@@ -19,8 +19,7 @@
 
 // Portal hosts can be overridden at build time (NEXT_PUBLIC_* — the Connect
 // form runs in the browser, so Next inlines these literal references).
-// LearnX and Admissions default to their UAT hosts; International has no
-// default, so it gets no preset unless one is set.
+// LearnX, Admissions and International default to their own hosts.
 const ENV_HOSTS = {
   learnx: process.env.NEXT_PUBLIC_ATLAS_LEARNX_AGENT_URL,
   admissions: process.env.NEXT_PUBLIC_ATLAS_ADMISSIONS_AGENT_URL,
@@ -94,10 +93,12 @@ export const PORTAL_AGENTS = [
     color: "#0284c7",
     avatar: "/agents/voya.svg",
     nameMatch: /international/i,
-    // No preset yet: the International host is set per install.
-    preset: ENV_HOSTS.international
-      ? { baseUrl: ENV_HOSTS.international, keyHint: "ATLAS International → Settings → IntelligenceOS Connector → Generate API key.", delegated: true }
-      : null,
+    // Acts as the signed-in user so VOYA keeps each person's RBAC scope in the portal.
+    preset: {
+      baseUrl: ENV_HOSTS.international || "https://progression.atlasskilltech.app/api/intos/v1",
+      keyHint: "International portal → Settings & RBAC → VOYA → Connect VOYA to ATLAS IntelligenceOS → Create key.",
+      delegated: true,
+    },
   },
   {
     id: "dashboard",

@@ -48,8 +48,10 @@ test("presets: existing CRM / Career Services unchanged, four new portals delega
   assert.equal(by.learnx.hostPlaceholder, false);
   assert.equal(by.admissions.hostPlaceholder, false);
   assert.equal(by.dashboard.hostPlaceholder, false);
-  // No International preset unless a host is configured.
-  if (!process.env.NEXT_PUBLIC_ATLAS_INTERNATIONAL_AGENT_URL) assert.equal(by.international, undefined);
+  // International (VOYA) defaults to the progression host and acts as the signed-in user.
+  if (!process.env.NEXT_PUBLIC_ATLAS_INTERNATIONAL_AGENT_URL) assert.equal(by.international.baseUrl, "https://progression.atlasskilltech.app/api/intos/v1");
+  assert.equal(by.international.delegated, true);
+  assert.equal(by.international.persona, "VOYA");
 });
 
 test("portalAgentFor: actions win over the name, name is the fallback", () => {
