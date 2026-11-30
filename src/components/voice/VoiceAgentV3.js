@@ -7,6 +7,8 @@ import { loadSelectedConnectors } from "@/components/agents/ConnectorPicker";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import AvatarHero3D from "./AvatarHero3D";
+import { SUPER_AGENT } from "@/lib/portals/portalAgents";
+import WelcomeGreeting, { browserTimeZone } from "@/components/home/WelcomeGreeting";
 
 /**
  * Voice assistant v3 — same conversation loop as VoiceAgent, with a full-body cartoon 3D
@@ -50,7 +52,7 @@ const VOICES = [
 ];
 
 const STATUS = {
-  idle: "Tap Agent A to start talking",
+  idle: `Tap ${SUPER_AGENT.name} to start talking`,
   listening: "Listening…",
   hearing: "Listening…",
   thinking: "Thinking…",
@@ -261,6 +263,7 @@ export default function VoiceAgentV3() {
             projects: loadSelectedConnectors(),
             mode: "auto",
             voice: { language: s.language || undefined },
+            tz: browserTimeZone(),
           }),
           signal: controller.signal,
         });
@@ -537,7 +540,7 @@ export default function VoiceAgentV3() {
             <Icon name="mic" className="size-4" />
           </span>
           <div className="leading-tight">
-            <p className="text-sm font-semibold">Agent A <span className="ml-1 rounded bg-brand-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand-300">3D Hero</span></p>
+            <p className="text-sm font-semibold">{SUPER_AGENT.name} <span className="ml-1 rounded bg-brand-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand-300">3D Hero</span></p>
             <p className="text-[11px] text-white/50">{LANGUAGES.find((l) => l.code === language)?.label}</p>
           </div>
         </div>
@@ -553,7 +556,7 @@ export default function VoiceAgentV3() {
         <button
           type="button"
           onClick={onOrb}
-          aria-label={active ? (phase === "speaking" ? "Interrupt" : "Voice assistant") : "Start talking"}
+          aria-label={active ? (phase === "speaking" ? "Interrupt" : SUPER_AGENT.name) : `Talk to ${SUPER_AGENT.name}`}
           className="relative h-[min(64vh,680px)] w-[min(94vw,560px)] cursor-pointer rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60"
         >
           <AvatarHero3D state={orbState} getLevel={getLevel} className="pointer-events-none absolute inset-0 size-full [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" />
@@ -587,9 +590,10 @@ export default function VoiceAgentV3() {
               <Icon name="bot" className="size-4" /> Create agent
             </Link>
           )}
+          {!active && !messages.length && <WelcomeGreeting className="mt-3 text-base font-semibold text-white/80" />}
           {!active && !messages.length && (
-            <p className="mt-3 max-w-md text-sm text-white/45">
-              Ask anything in Hindi, English or your own language — “Aaj kitni admissions pending hain?”, “How do I create an agent?”
+            <p className="mt-1 max-w-md text-sm text-white/45">
+              Ask {SUPER_AGENT.name} anything in Hindi, English or your own language — “Aaj kitni admissions pending hain?”, “How do I create an agent?”
             </p>
           )}
         </div>
@@ -659,7 +663,7 @@ export default function VoiceAgentV3() {
           </select>
           <p className="mt-1.5 text-xs text-white/45">Auto understands and replies in whatever language you speak, including Hinglish.</p>
 
-          <label className="mt-5 block text-xs font-semibold uppercase tracking-wider text-white/50">Assistant voice</label>
+          <label className="mt-5 block text-xs font-semibold uppercase tracking-wider text-white/50">{SUPER_AGENT.name} voice</label>
           <div className="mt-1.5 grid grid-cols-2 gap-2">
             {VOICES.map((v) => (
               <button

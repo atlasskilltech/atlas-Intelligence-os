@@ -5,6 +5,7 @@ import { decryptSecret, encryptSecret } from "../../security/secretBox.js";
 import { readJson, updateJson } from "../../storage/jsonFile.js";
 import { parseBody } from "../http/parseBody.js";
 import { safeFetch } from "../http/safeFetch.js";
+import { addActivities, mergeStatus, slimStatus } from "../../activity/activityCore.js";
 import { callAction } from "./projectConnector.js";
 import { ProjectError, USER_AGENT, getProject, patchProject, projectKey } from "./projectRepo.js";
 
@@ -159,8 +160,12 @@ export function slimAgent(a) {
  * Applies one event to a project's mirror (pure — exported for tests).
  * Returns the new mirror.
  */
-export function applyEvent(mirror, payload) {
+export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
   const m = {
+    ...(mirror?.activity ? { activity: [...mirror.activity] } : {}),
+    ...(mirror?.status ? { status: mirror.status } : {}),
+    ...(mirror?.today ? { today: mirror.today } : {}),
+    ...(mirror?.pull ? { pull: mirror.pull } : {}),
     agents: { ...(mirror?.agents || {}) },
     runs: [...(mirror?.runs || [])],
     log: [...(mirror?.log || [])],
@@ -208,6 +213,14 @@ export function applyEvent(mirror, payload) {
       m.runs = m.runs.slice(0, MAX_RUNS);
       break;
     }
+    case "agent.activity": {
+      // Live activity (docs/AGENT_ACTIVITY.md C3): a bounded ring + the portal's status, newer wins.
+      const at = str(payload.occurredAt, 40) || now();
+      if (data.activity) m.activity = addActivities(m.activity || [], [data.activity], { baseUrl });
+      const st = slimStatus(data.status, { at, source: "push", baseUrl });
+      if (st) m.status = mergeStatus(m.status || null, st);
+      break;
+    }
     case "policy.updated":
       if (data.policy && typeof data.policy === "object") m.policy = data.policy;
       break;
@@ -217,7 +230,8 @@ export function applyEvent(mirror, payload) {
   if (Object.keys(m.agents).length > MAX_AGENTS) {
     m.agents = Object.fromEntries(Object.entries(m.agents).slice(-MAX_AGENTS));
   }
-  m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
+  // Activity has its own ring; keeping it out of the change log stops it pushing agent changes out.
+  if (event !== "agent.activity") m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
   m.log = m.log.slice(0, MAX_LOG);
   if (payload.id) m.deliveries = [str(payload.id, 80), ...m.deliveries].slice(0, MAX_DELIVERIES);
   m.lastEventAt = now();
@@ -262,7 +276,7 @@ export async function receiveEvent(projectId, raw, headers, { nowMs = Date.now()
     if (payload.id && (cur.deliveries || []).includes(String(payload.id))) {
       return { value: undefined, result: { accepted: true, duplicate: true, event: payload.event } };
     }
-    all[projectId] = applyEvent(cur, payload);
+    all[projectId] = applyEvent(cur, payload, { baseUrl: p.baseUrl });
     return { value: { projects: all }, result: { accepted: true, event: payload.event } };
   });
   if (!result.duplicate) {
@@ -285,7 +299,36 @@ export async function getMirror(projectId) {
     policy: m?.policy ?? null,
     lastEventAt: m?.lastEventAt || null,
     syncedAt: m?.syncedAt || null,
+    activity: m?.activity || [],
+    status: m?.status || null,
+    today: m?.today || null,
+    pull: m?.pull || null,
   };
+}
+
+/** All project mirrors (raw, for the Agent Network view). */
+export async function readMirrors() {
+  const data = await readJson(FILE, EMPTY);
+  return data?.projects || {};
+}
+
+/**
+ * Stores a pulled `<agent>_activity` answer (or a failed pull) on a project's
+ * mirror. `pulled` = { at, error?, activities?, status?, today? }, already slim.
+ */
+export async function storePull(projectId, pulled) {
+  return updateJson(FILE, EMPTY, (data) => {
+    const all = { ...(data?.projects || {}) };
+    const cur = { ...(all[projectId] || {}) };
+    cur.pull = { at: pulled.at, error: pulled.error ? str(pulled.error, 300) : null };
+    if (!pulled.error) {
+      if (pulled.activities?.length) cur.activity = addActivities(cur.activity || [], pulled.activities, { baseUrl: pulled.baseUrl });
+      if (pulled.status) cur.status = mergeStatus(cur.status || null, pulled.status);
+      if (pulled.today) cur.today = { ...pulled.today, at: pulled.at };
+    }
+    all[projectId] = cur;
+    return { value: { projects: all }, result: cur };
+  });
 }
 
 const requireAdmin = (actor) => {

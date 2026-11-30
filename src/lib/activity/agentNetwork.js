@@ -1,0 +1,278 @@
+import "server-only";
+import { getSecretValues } from "../config/env.js";
+import { parseBody } from "../connectors/http/parseBody.js";
+import { safeFetch } from "../connectors/http/safeFetch.js";
+import { readMirrors, storePull } from "../connectors/projects/projectEvents.js";
+import { USER_AGENT, USER_HEADER, listProjects, projectKey } from "../connectors/projects/projectRepo.js";
+import { readSuperMemory } from "../memory/superMemory.js";
+import { PORTAL_AGENTS, SUPER_AGENT, portalAgentFor } from "../portals/portalAgents.js";
+import { ACTIVE_STATUSES, listRuns } from "../runs/runRepo.js";
+import { redact } from "../security/redact.js";
+import { effectiveState, scrubText, slimActivity, slimStatus, slimToday, todayCounts, workingNow } from "./activityCore.js";
+
+/**
+ * Agent Network (docs/AGENT_ACTIVITY.md C5): what NEXUS and every portal agent
+ * is doing now. Reads the project mirrors (kept by signed `agent.activity`
+ * pushes) and, when a connected project's mirror is older than STALE_MS and its
+ * manifest lists `<agent>_activity`, pulls that action with the project's own
+ * key (org view; "super memory runs as" for delegated portals). Pulls are
+ * cached, single-flight per project and time-boxed, so a slow portal never
+ * holds the page: its state just shows "unreachable" once a pull fails.
+ */
+
+export const STALE_MS = 60_000;
+const PULL_TIMEOUT_MS = 8_000;
+const PULL_BUDGET_MS = 4_000;
+const PULL_MAX_BYTES = 600_000;
+const FEED_MAX = 30;
+const RECENT_MAX = 20;
+const inFlight = new Map(); // projectId → promise
+
+const clean = (s) => redact(String(s ?? ""), getSecretValues());
+const ts = (v) => Date.parse(v || "") || 0;
+const origin = (u) => {
+  try {
+    return new URL(u).origin;
+  } catch {
+    return null;
+  }
+};
+const usable = (p) => p && p.enabled && p.status === "connected";
+
+/** GET `<agent>_activity` with the project key. Never throws; returns a pull record. */
+export async function fetchActivity(project, action, { since = null, now = Date.now() } = {}) {
+  const at = new Date(now).toISOString();
+  try {
+    const url = new URL(project.baseUrl + action.path);
+    url.searchParams.set("limit", "50");
+    if (since) url.searchParams.set("since", since);
+    const res = await safeFetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${projectKey(project)}`,
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+        "X-IntelligenceOS-Purpose": "agent-network",
+        ...(project.superMemoryRunAs ? { [USER_HEADER]: project.superMemoryRunAs } : {}),
+      },
+      timeoutMs: PULL_TIMEOUT_MS,
+      maxBytes: PULL_MAX_BYTES,
+    });
+    const data = parseBody(res);
+    if (res.status < 200 || res.status >= 300 || !data || typeof data !== "object") {
+      return { at, error: `HTTP ${res.status}` };
+    }
+    const baseUrl = project.baseUrl;
+    return {
+      at,
+      baseUrl,
+      activities: (Array.isArray(data.recent) ? data.recent : []).slice(0, 100).map((a) => slimActivity(a, { baseUrl })).filter(Boolean),
+      status: slimStatus(data.status, { at, source: "pull", baseUrl }),
+      today: slimToday(data.today),
+    };
+  } catch (err) {
+    return { at, error: clean(err?.message || "could not be reached").slice(0, 200) };
+  }
+}
+
+/** True when this mirror needs a pull (pure). */
+export function needsPull(entry, now = Date.now()) {
+  const fresh = Math.max(ts(entry?.pull?.at), ts(entry?.status?.at));
+  return now - fresh >= STALE_MS;
+}
+
+async function pullOnce(project, action, entry, deps) {
+  if (inFlight.has(project.id)) return inFlight.get(project.id);
+  const since = entry?.activity?.[0]?.at || null;
+  const p = (async () => {
+    try {
+      const r = await (deps.fetchActivity || fetchActivity)(project, action, { since, now: deps.now() });
+      await (deps.storePull || storePull)(project.id, r);
+    } catch (err) {
+      console.error("[network] pull failed:", err?.message);
+    } finally {
+      inFlight.delete(project.id);
+    }
+  })();
+  inFlight.set(project.id, p);
+  return p;
+}
+
+const RUN_STATE = { queued: "started", running: "started", waiting_approval: "waiting", succeeded: "done", cancelled: "done", failed: "failed", timed_out: "failed" };
+const RUN_VERB = { started: "is running", waiting: "is waiting for approval", done: "finished", failed: "failed" };
+
+/** NEXUS's own activity, from its runs (pure). */
+export function nexusFromRuns(runs = [], now = Date.now()) {
+  const activity = runs.slice(0, RECENT_MAX * 2).map((r) => {
+    const state = RUN_STATE[r.status] || "done";
+    return {
+      id: `run:${r.id}`,
+      kind: "run",
+      state,
+      title: scrubText(`Agent “${r.agentName || "agent"}” ${RUN_VERB[state]}${r.status === "cancelled" ? " (cancelled)" : ""}`),
+      ref: r.id,
+      count: null,
+      durationMs: r.startedAt && r.finishedAt ? Math.max(0, ts(r.finishedAt) - ts(r.startedAt)) : null,
+      actorRole: null,
+      startedAt: r.startedAt || r.createdAt || null,
+      endedAt: r.finishedAt || null,
+      at: r.finishedAt || r.startedAt || r.createdAt || null,
+      link: `/runs/${r.id}`,
+    };
+  });
+  const working = activity.filter((a) => a.state === "started" && runs.find((r) => r.id === a.ref && ACTIVE_STATUSES.includes(r.status)));
+  const waiting = runs.filter((r) => r.status === "waiting_approval").length;
+  return {
+    state: working.length ? "working" : waiting ? "waiting" : "idle",
+    workingNow: working.slice(0, 5),
+    waitingConfirmations: waiting,
+    today: todayCounts(activity, now),
+    recent: activity.slice(0, RECENT_MAX),
+    lastActivityAt: activity[0]?.at || null,
+  };
+}
+
+/** One portal agent's node (pure). */
+export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
+  const base = {
+    id: agent.id,
+    persona: agent.persona,
+    meaning: agent.meaning,
+    portal: agent.portal,
+    role: agent.role,
+    color: agent.color,
+    avatar: agent.avatar,
+  };
+  if (!project) return { ...base, connected: false, state: "offline", workingNow: [], waitingConfirmations: 0, today: null, recent: [], connectUrl: "/connectors" };
+  const ids = new Set((project.manifest?.actions || []).map((a) => a.id));
+  const ring = entry?.activity || [];
+  const state = usable(project) ? effectiveState(entry, now) : "offline";
+  const pulledToday = entry?.today && now - ts(entry.today.at) < STALE_MS * 10 ? entry.today : null;
+  const { at: _at, ...today } = pulledToday || todayCounts(ring, now);
+  return {
+    ...base,
+    connected: true,
+    enabled: !!project.enabled,
+    projectId: project.id,
+    projectName: project.name,
+    portalUrl: origin(project.baseUrl),
+    supportsActivity: ids.has(agent.activityAction),
+    state,
+    workingNow: (entry?.status?.workingNow?.length && state === "working" ? entry.status.workingNow : workingNow(ring, now)).slice(0, 5),
+    waitingConfirmations: entry?.status?.waitingConfirmations || 0,
+    confirmUrl: entry?.status?.confirmUrl || null,
+    lastActivityAt: entry?.status?.lastActivityAt || ring[0]?.at || null,
+    statusAt: entry?.status?.at || null,
+    pull: entry?.pull || null,
+    today,
+    recent: ring.slice(0, RECENT_MAX),
+    memory: memPortal
+      ? { status: memPortal.status, fetchedAt: memPortal.fetchedAt || null, portalBuiltAt: memPortal.portalBuiltAt || null }
+      : null,
+  };
+}
+
+/** Merged "What's happening now" feed, newest first (pure). */
+export function buildFeed(nodes) {
+  const out = [];
+  for (const n of nodes) for (const a of n.recent || []) out.push({ ...a, persona: n.persona, agentId: n.id, color: n.color, avatar: n.avatar });
+  return out.sort((x, y) => ts(y.at) - ts(x.at)).slice(0, FEED_MAX);
+}
+
+/**
+ * The whole network for one person. deps (tests): { listProjects, readMirrors,
+ * readSuperMemory, listRuns, fetchActivity, storePull, now, budgetMs }.
+ */
+export async function buildNetwork({ actor }, deps = {}) {
+  const d = { now: Date.now, ...deps };
+  const list = await (d.listProjects || listProjects)();
+  let mirrors = await (d.readMirrors || readMirrors)();
+
+  // Which connected project belongs to which portal agent (a usable one wins).
+  const byAgent = new Map();
+  for (const p of list) {
+    const a = portalAgentFor(p);
+    if (!a) continue;
+    const cur = byAgent.get(a.id);
+    if (!cur || (!usable(cur) && usable(p))) byAgent.set(a.id, p);
+  }
+
+  const pulls = [];
+  for (const a of PORTAL_AGENTS) {
+    const p = byAgent.get(a.id);
+    if (!usable(p)) continue;
+    const action = (p.manifest?.actions || []).find((x) => x.id === a.activityAction && x.risk === "read" && x.method === "GET");
+    if (!action) continue;
+    if (!needsPull(mirrors[p.id], d.now())) continue;
+    pulls.push(pullOnce(p, action, mirrors[p.id], d));
+  }
+  if (pulls.length) {
+    await Promise.race([Promise.allSettled(pulls), new Promise((r) => setTimeout(r, d.budgetMs ?? PULL_BUDGET_MS))]);
+    mirrors = await (d.readMirrors || readMirrors)();
+  }
+
+  let mem = null;
+  try {
+    mem = await (d.readSuperMemory || readSuperMemory)();
+  } catch {
+    mem = null;
+  }
+  let runs = [];
+  try {
+    runs = await (d.listRuns || listRuns)(actor, { limit: 200 });
+  } catch {
+    runs = [];
+  }
+
+  const now = d.now();
+  const agents = PORTAL_AGENTS.map((a) => {
+    const p = byAgent.get(a.id) || null;
+    return portalNode(a, p, p ? mirrors[p.id] : null, p ? mem?.portals?.[p.id] : null, now);
+  });
+  const nexus = {
+    id: "nexus",
+    persona: SUPER_AGENT.name,
+    meaning: SUPER_AGENT.meaning,
+    portal: "IntelligenceOS",
+    role: SUPER_AGENT.role,
+    color: SUPER_AGENT.color,
+    avatar: SUPER_AGENT.avatar,
+    connected: true,
+    ...nexusFromRuns(runs, now),
+    memory: mem ? { status: mem.builtAt ? "ok" : "none", fetchedAt: mem.builtAt || null, portalBuiltAt: null } : null,
+  };
+  return {
+    generatedAt: new Date(now).toISOString(),
+    nexus,
+    agents,
+    feed: buildFeed([nexus, ...agents]),
+    counts: {
+      connected: agents.filter((a) => a.connected).length,
+      working: [nexus, ...agents].filter((a) => a.state === "working").length,
+      waiting: [nexus, ...agents].reduce((n, a) => n + (a.waitingConfirmations || 0), 0),
+    },
+  };
+}
+
+const TOOL_RECENT = 5;
+const TOOL_WORKING = 3;
+
+/** Bounded summary for the NEXUS `agents_activity` tool (pure). Titles are already scrubbed. */
+export function summarizeForTool(network, { persona = null } = {}) {
+  const want = persona ? String(persona).trim().toLowerCase() : null;
+  const pick = (n) => ({
+    persona: n.persona,
+    portal: n.portal,
+    connected: !!n.connected,
+    state: n.state,
+    workingNow: (n.workingNow || []).slice(0, TOOL_WORKING).map((a) => scrubText(a.title)),
+    waitingConfirmations: n.waitingConfirmations || 0,
+    today: n.today || null,
+    lastActivityAt: n.lastActivityAt || null,
+    recent: (n.recent || []).slice(0, TOOL_RECENT).map((a) => ({ at: a.at, kind: a.kind, state: a.state, title: scrubText(a.title) })),
+    ...(n.pull?.error ? { note: "Last check could not reach this portal." } : {}),
+    ...(n.connected ? {} : { note: "Not connected to IntelligenceOS." }),
+  });
+  const all = [network.nexus, ...network.agents].filter((n) => !want || n.persona.toLowerCase() === want || n.id === want);
+  return { generatedAt: network.generatedAt, agents: all.map(pick) };
+}
