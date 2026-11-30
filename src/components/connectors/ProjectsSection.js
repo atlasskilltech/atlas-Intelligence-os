@@ -299,7 +299,7 @@ export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys
 export const PROJECT_PRESETS = portalPresets();
 
 function ConnectForm({ onCancel, onConnected }) {
-  const [form, setForm] = useState({ name: "", baseUrl: "https://", key: "", delegated: false });
+  const [form, setForm] = useState({ name: "", baseUrl: "https://", key: "", delegated: false, portalAgentId: null });
   const [errors, setErrors] = useState({});
   const [state, setState] = useState({ state: "idle" });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -307,7 +307,9 @@ function ConnectForm({ onCancel, onConnected }) {
   const pick = (pr) => {
     setPreset(pr);
     setErrors({});
-    setForm((f) => ({ ...f, name: pr.name, baseUrl: pr.baseUrl, delegated: pr.delegated }));
+    // Keep the chosen agent's stable id with the connection so Agent Network and
+    // NEXUS recognise it even if the plugin is later renamed.
+    setForm((f) => ({ ...f, name: pr.name, baseUrl: pr.baseUrl, delegated: pr.delegated, portalAgentId: pr.portalAgentId }));
   };
 
   async function submit(e) {

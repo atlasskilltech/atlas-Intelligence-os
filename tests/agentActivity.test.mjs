@@ -189,6 +189,41 @@ test("network: shape, pull when stale, unreachable recorded, unconnected agents 
   assert.equal(bad.calls.fetch, 2, "one pull per stale project, then cached (CRM + HRMS once each)");
 });
 
+test("network: renamed KAIRO (by host) and renamed ARYA (by stored id) are recognised as connected", async () => {
+  // Reproduces the reported bug: both plugins connect fine but were renamed away
+  // from their keyword and their manifests carry no branded `<agent>_*` action ids.
+  const kairo = {
+    id: "placements", name: "Placements Portal", enabled: true, status: "connected",
+    baseUrl: "https://uat-careerconnect.atlasskilltech.app/api/intos/v1", // preset host → recognised
+    manifest: { actions: [{ id: "list_drives", risk: "read", method: "GET", path: "/drives" }] },
+  };
+  const arya = {
+    id: "adm", name: "Admission Enquiry Bot", enabled: true, status: "connected",
+    portalAgentId: "admissions", // stable id stored at connect time → recognised
+    baseUrl: "https://admissions.custom-host.example/agent-api",
+    manifest: { actions: [{ id: "list_applications", risk: "read", method: "GET", path: "/apps" }] },
+  };
+  const deps = {
+    now: () => NOW, budgetMs: 50,
+    listProjects: async () => [kairo, arya],
+    readMirrors: async () => ({}),
+    readSuperMemory: async () => null,
+    listRuns: async () => [],
+    fetchActivity: async () => ({ at: new Date(NOW).toISOString(), error: "no activity action" }),
+    storePull: async () => {},
+  };
+  const n = await net.buildNetwork({ actor: { id: "u1", role: "admin" } }, deps);
+  const k = n.agents.find((a) => a.persona === "KAIRO");
+  const a = n.agents.find((a) => a.persona === "ARYA");
+  assert.equal(k.connected, true, "KAIRO recognised via preset host");
+  assert.equal(k.projectId, "placements");
+  assert.equal(a.connected, true, "ARYA recognised via stored portalAgentId");
+  assert.equal(a.projectId, "adm");
+  // Agents with no connected project stay offline — nothing is hardcoded connected.
+  assert.equal(n.agents.find((x) => x.persona === "AILA").connected, false);
+  assert.equal(n.counts.connected, 2);
+});
+
 test("agents_activity tool output is bounded and carries no emails or phone numbers", async () => {
   const ring = Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, kind: "ask", state: "done", title: `Answered a.counsellor${i}@atlas.edu on 9876543210`, at: at(i) }));
   const { deps } = stubDeps({ mirrors: { crm: { pull: { at: at(0), error: null }, status: { state: "idle", at: at(0) }, activity: ring } } });

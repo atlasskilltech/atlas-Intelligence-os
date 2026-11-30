@@ -192,10 +192,29 @@ for (const p of PORTAL_AGENTS) {
   BY_ACTION.set(p.activityAction, p);
 }
 
+// A preset's URL origin → its agent. Lets an existing connection made from a
+// preset be recognised by its host even when the admin renamed the plugin and
+// the portal does not (yet) advertise the branded `<agent>_*` action ids.
+const BY_PRESET_ORIGIN = new Map();
+for (const p of PORTAL_AGENTS) {
+  if (!p.preset?.baseUrl) continue;
+  try {
+    BY_PRESET_ORIGIN.set(new URL(p.preset.baseUrl).origin, p);
+  } catch {
+    /* a malformed preset URL just isn't indexed by host */
+  }
+}
+
+/** True when `id` names one of the known portal agents. */
+export const isPortalAgentId = (id) => typeof id === "string" && PORTAL_AGENTS.some((p) => p.id === id);
+
 /** Connect-form presets, in display order (only portals with a known or placeholder URL). */
 export function portalPresets() {
   return PORTAL_AGENTS.filter((p) => p.preset).map((p) => ({
     id: p.id,
+    // Stable identifier the Connect form stores on the connection so the agent is
+    // recognised regardless of what the plugin is later named.
+    portalAgentId: p.id,
     label: p.portal,
     name: p.portal,
     persona: p.persona,
@@ -209,20 +228,46 @@ export function portalPresets() {
 export const getPortalAgent = (id) => PORTAL_AGENTS.find((p) => p.id === id) || null;
 
 /**
- * The portal agent behind a connected project, or null.
- * Matches the manifest's ask/brain/memory action ids first (exact), then the name.
- * Accepts a project ({ name, manifest: { actions } }) or { name, actions }.
+ * The portal agent behind a connected project, or null. Resolved in order of
+ * reliability so recognition never depends on a free-text plugin name alone:
+ *   1. `portalAgentId` — the stable id stored when the plugin was connected.
+ *   2. a branded manifest action id (`ask_<agent>` / `<agent>_brain` / …).
+ *   3. the connection's URL host matching a known portal preset.
+ *   4. the project name (last resort — an admin can rename a plugin).
+ * Accepts a stored project, a public project, or { name, actions } / { portalAgentId, baseUrl }.
  */
 export function portalAgentFor(project) {
   if (!project) return null;
+
+  // 1. Explicit, stable identifier chosen at connect time (preferred).
+  if (project.portalAgentId) {
+    const byId = getPortalAgent(project.portalAgentId);
+    if (byId) return byId;
+  }
+
+  // 2. Branded manifest action ids (stable; defined by the portal).
   const actions = project.manifest?.actions || project.actions || [];
   for (const a of actions) {
     const hit = BY_ACTION.get(a?.id);
     if (hit) return hit;
   }
+
+  // 3. The connection's host matches a known portal preset. Recognises existing
+  //    preset connections that predate the stored id, with no reconnect needed.
+  const baseUrl = project.baseUrl || project.manifest?.project?.baseUrl;
+  if (baseUrl) {
+    try {
+      const byOrigin = BY_PRESET_ORIGIN.get(new URL(baseUrl).origin);
+      if (byOrigin) return byOrigin;
+    } catch {
+      /* not a URL — fall through to the name */
+    }
+  }
+
+  // 4. Fallback: the project name. Longest-specific first, so
+  //    "ATLAS Dashboard admissions" is the Dashboard, not Admissions.
   const name = String(project.name || project.manifest?.project?.name || "");
   if (!name) return null;
-  // Longest-specific first: "ATLAS Dashboard admissions" is the Dashboard, not Admissions.
   const order = ["dashboard", "career_services", "international", "learnx", "hrms", "crm", "admissions"];
   for (const id of order) {
     const p = getPortalAgent(id);
