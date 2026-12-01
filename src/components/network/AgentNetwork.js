@@ -155,12 +155,24 @@ function Node({ agent, x, y, hub = false, onOpen }) {
       style={{ left: `${x}%`, top: `${y}%`, translate: `-50% calc(var(${hub ? "--hub" : "--node"}) / -2 - 4px)` }}
       aria-label={`${agent.persona}, ${agent.role}: ${statusText(state, agent.waitingConfirmations)}`}
     >
-      <AgentAvatar agent={agent} size={hub ? "var(--hub)" : "var(--node)"} status={state} className="transition-transform group-hover:scale-105" />
+      <span className="relative transition-transform group-hover:scale-105">
+        <AgentAvatar agent={agent} size={hub ? "var(--hub)" : "var(--node)"} status={state} />
+        {/*
+          Status sits on the avatar's ring at 1 o'clock (the persona art keeps its own
+          props at the bottom right), so it never collides with labels or neighbours.
+          The icon's centre is on the ring; a waiting count grows outwards to the right.
+        */}
+        <span
+          className="absolute rounded-full bg-surface p-0.5 shadow-sm"
+          style={{ left: "calc(85.4% - 12px)", top: "14.6%", translate: "0 -50%" }}
+        >
+          <StatusIcon state={state} count={agent.waitingConfirmations} size="sm" />
+        </span>
+      </span>
       <span className="mt-1.5 flex flex-col items-center rounded-md bg-surface/90 px-1.5 py-0.5">
         <span className={cn("font-bold leading-tight text-ink", hub ? "text-sm" : "text-xs sm:text-sm")}>{agent.persona}</span>
         <span className="hidden text-[11px] leading-tight text-slate-500 sm:block">{roleName}</span>
         <span className="hidden text-[10px] leading-tight text-slate-400 sm:block">{roleWhere}</span>
-        <StatusIcon state={state} count={agent.waitingConfirmations} size="sm" className="mt-1" />
       </span>
     </button>
   );

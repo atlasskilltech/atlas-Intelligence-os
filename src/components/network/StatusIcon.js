@@ -52,16 +52,36 @@ export default function StatusIcon({ state, count = 0, table = AGENT_STATUS, siz
   );
 }
 
+/**
+ * The two things a status can say about an agent: what it is doing, and whether
+ * NEXUS can reach it at all. A connection problem replaces the activity state.
+ */
+export const STATUS_GROUPS = [
+  { label: "Activity", states: ["working", "waiting", "idle"] },
+  { label: "Connection", states: ["unreachable", "offline"] },
+];
+
 /** Legend under the graph so the icons can be read at a glance. */
 export function StatusLegend({ className }) {
   return (
-    <ul className={cn("flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500", className)} aria-label="Status icons">
-      {Object.entries(AGENT_STATUS).map(([k, s]) => (
-        <li key={k} className="inline-flex items-center gap-1.5">
-          <StatusIcon state={k} size="sm" />
-          {s.label}
-        </li>
+    <div
+      className={cn("flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500", className)}
+      aria-label="Status icons"
+      role="group"
+    >
+      {STATUS_GROUPS.map((g, gi) => (
+        <div key={g.label} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2", gi > 0 && "sm:border-l sm:border-slate-200 sm:pl-6")}>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{g.label}</span>
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {g.states.map((k) => (
+              <li key={k} className="inline-flex items-center gap-1.5">
+                <StatusIcon state={k} size="sm" />
+                {AGENT_STATUS[k].label}
+              </li>
+            ))}
+          </ul>
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }
