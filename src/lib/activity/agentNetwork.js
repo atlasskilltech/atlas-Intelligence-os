@@ -39,6 +39,13 @@ const origin = (u) => {
 };
 const usable = (p) => p && p.enabled && p.status === "connected";
 
+/**
+ * Whose activity a portal answered with: "org" (everyone's) or "own" (only the
+ * person named in X-IntelligenceOS-User, because that account cannot see the
+ * whole portal). Anything else → null (the portal does not say).
+ */
+export const activityScope = (v) => (v === "own" || v === "org" ? v : null);
+
 /** GET `<agent>_activity` with the project key. Never throws; returns a pull record. */
 export async function fetchActivity(project, action, { since = null, now = Date.now() } = {}) {
   const at = new Date(now).toISOString();
@@ -66,6 +73,7 @@ export async function fetchActivity(project, action, { since = null, now = Date.
     return {
       at,
       baseUrl,
+      scope: activityScope(data.scope),
       activities: (Array.isArray(data.recent) ? data.recent : []).slice(0, 100).map((a) => slimActivity(a, { baseUrl })).filter(Boolean),
       status: slimStatus(data.status, { at, source: "pull", baseUrl }),
       today: slimToday(data.today),
@@ -164,6 +172,9 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
     lastActivityAt: entry?.status?.lastActivityAt || ring[0]?.at || null,
     statusAt: entry?.status?.at || null,
     pull: entry?.pull || null,
+    // "own": the portal only returned the "runs as" account's activity, so the
+    // node can look idle while others use the agent. The drawer warns about it.
+    activityScope: activityScope(entry?.pull?.scope),
     today,
     recent: ring.slice(0, RECENT_MAX),
     memory: memPortal
@@ -270,6 +281,7 @@ export function summarizeForTool(network, { persona = null } = {}) {
     today: n.today || null,
     lastActivityAt: n.lastActivityAt || null,
     recent: (n.recent || []).slice(0, TOOL_RECENT).map((a) => ({ at: a.at, kind: a.kind, state: a.state, title: scrubText(a.title) })),
+    ...(n.activityScope === "own" ? { note: `Only the "runs as" account's own ${n.persona} activity is visible; others' use of ${n.persona} is not shown.` } : {}),
     ...(n.pull?.error ? { note: "Last check could not reach this portal." } : {}),
     ...(n.connected ? {} : { note: "Not connected to IntelligenceOS." }),
   });

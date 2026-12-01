@@ -320,7 +320,9 @@ export async function storePull(projectId, pulled) {
   return updateJson(FILE, EMPTY, (data) => {
     const all = { ...(data?.projects || {}) };
     const cur = { ...(all[projectId] || {}) };
-    cur.pull = { at: pulled.at, error: pulled.error ? str(pulled.error, 300) : null };
+    const scope = pulled.scope === "own" || pulled.scope === "org" ? pulled.scope : null;
+    // A failed pull keeps the last known scope, so the warning does not flicker.
+    cur.pull = { at: pulled.at, error: pulled.error ? str(pulled.error, 300) : null, scope: pulled.error ? cur.pull?.scope || null : scope };
     if (!pulled.error) {
       if (pulled.activities?.length) cur.activity = addActivities(cur.activity || [], pulled.activities, { baseUrl: pulled.baseUrl });
       if (pulled.status) cur.status = mergeStatus(cur.status || null, pulled.status);
