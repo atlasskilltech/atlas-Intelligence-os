@@ -7,7 +7,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Alert, Spinner } from "@/components/ui/States";
 import { api } from "./ProjectsSection";
 import AgentAvatar from "@/components/agents/AgentAvatar";
-import { portalAgentFor } from "@/lib/portals/portalAgents";
+import { getPortalAgent, portalAgentFor } from "@/lib/portals/portalAgents";
 
 const VERDICT = {
   healthy: { tone: "success", label: "Healthy" },
@@ -49,7 +49,7 @@ export default function PortalBrains() {
         <ul className="space-y-4">
           {portals.map((p) => {
             const v = VERDICT[p.verdict] || VERDICT.unknown;
-            const persona = portalAgentFor({ name: p.name });
+            const persona = getPortalAgent(p.agentId) || portalAgentFor({ name: p.name });
             return (
               <li key={p.projectId} className="rounded-lg border border-slate-100 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
