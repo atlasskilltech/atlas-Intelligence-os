@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
-import { HomeModeProvider, useHomeMode } from "./HomeMode";
+import { HomeModeProvider } from "./HomeMode";
 import SearchDialog from "./SearchDialog";
 import Sidebar, { Logo } from "./Sidebar";
 import SettingsDialog, { settingsHref } from "@/components/settings/SettingsDialog";
@@ -17,14 +16,16 @@ const WIDTH_KEY = "atlas.sidebarWidth";
 const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 208;
 const MAX_WIDTH = 420;
-/** Dragging the edge narrower than this closes the sidebar (like Claude). */
+/** Width of the collapsed sidebar: an icon-only rail. */
+export const RAIL_WIDTH = 64;
+/** Dragging the edge narrower than this collapses the sidebar to the rail. */
 const CLOSE_BELOW = 150;
 const clampWidth = (w) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(w)));
 
 /**
  * ChatGPT/Claude-style frame: navy sidebar on desktop that is resized by
- * dragging its right edge (drag it far enough left to close it, drag from the
- * screen edge or press Ctrl/Cmd+B to bring it back), slide-out drawer on
+ * dragging its right edge and collapses to an icon rail (the panel button at its
+ * top, dragging it far enough left, or Ctrl/Cmd+B; the same expands it), slide-out drawer on
  * mobile/tablet, slim header above the page. Page content (server components)
  * is passed through as children. Also holds the Home Chat / Agent mode.
  */
@@ -91,7 +92,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
     if (e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    const startW = collapsed ? 0 : widthRef.current;
+    const startW = collapsed ? RAIL_WIDTH : widthRef.current;
     let closed = collapsed;
     let moved = false;
     setDragging(true);
@@ -104,8 +105,8 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
       if (w < CLOSE_BELOW) {
         if (!closed) setCollapsed(true);
         closed = true;
-        // Reopening brings back the width it had before this drag.
-        if (startW) {
+        // Expanding brings back the width it had before this drag.
+        if (startW > RAIL_WIDTH) {
           widthRef.current = startW;
           setWidth(startW);
         }
@@ -152,31 +153,31 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
   }, [drawerOpen]);
 
   return (
-    <div className="min-h-screen" style={{ "--sbw": `${width}px` }}>
-      {/* Desktop sidebar: drag the right edge to resize or close */}
+    <div className="min-h-screen" style={{ "--sbw": `${collapsed ? RAIL_WIDTH : width}px` }}>
+      {/* Desktop sidebar: collapses to an icon rail; drag the right edge to resize */}
       <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden w-[var(--sbw)] lg:block",
-          !dragging && "transition-transform duration-200",
-          collapsed && "-translate-x-full",
-        )}
-        aria-hidden={collapsed || undefined}
-        inert={collapsed || undefined}
+        className={cn("fixed inset-y-0 left-0 z-30 hidden w-[var(--sbw)] lg:block", !dragging && "transition-[width] duration-200")}
       >
-        <Sidebar aiConfigured={aiConfigured} recentAgents={recentAgents} user={user} />
+        <Sidebar
+          aiConfigured={aiConfigured}
+          recentAgents={recentAgents}
+          user={user}
+          compact={collapsed}
+          onToggle={() => setCollapsedSaved(!collapsed)}
+        />
       </aside>
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label={collapsed ? "Open sidebar (drag or click)" : "Resize sidebar (drag), click to close"}
+        aria-label={collapsed ? "Expand sidebar (drag or click)" : "Resize sidebar (drag), click to collapse"}
         aria-valuemin={MIN_WIDTH}
         aria-valuemax={MAX_WIDTH}
-        aria-valuenow={collapsed ? 0 : width}
+        aria-valuenow={collapsed ? RAIL_WIDTH : width}
         tabIndex={0}
-        title={collapsed ? "Drag or click to open the sidebar (Ctrl+B)" : "Drag to resize, drag left or click to close (Ctrl+B)"}
+        title={collapsed ? "Drag or click to expand the sidebar (Ctrl+B)" : "Drag to resize, drag left or click to collapse (Ctrl+B)"}
         onPointerDown={startResize}
         onKeyDown={onHandleKey}
-        style={{ left: collapsed ? 0 : "calc(var(--sbw) - 4px)" }}
+        style={{ left: "calc(var(--sbw) - 4px)" }}
         className={cn("group fixed inset-y-0 z-40 hidden w-2 cursor-col-resize lg:block", !dragging && "transition-[left] duration-200")}
       >
         <span
@@ -212,7 +213,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
         className={cn(
           "flex min-h-screen flex-col",
           !dragging && "transition-[padding] duration-200",
-          !collapsed && "lg:pl-[var(--sbw)]",
+          "lg:pl-[var(--sbw)]",
         )}
       >
         <header
@@ -230,26 +231,6 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
           >
             <Icon name="menu" />
           </button>
-          {collapsed && (
-            <>
-              <button
-                type="button"
-                onClick={() => setCollapsedSaved(false)}
-                className="hidden rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-ink lg:block"
-                aria-label="Open sidebar"
-                title="Open sidebar (Ctrl+B)"
-              >
-                <Icon name="panel" />
-              </button>
-              <NewLink
-                className="hidden rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-ink lg:block"
-                aria-label="New"
-                title="New chat or agent"
-              >
-                <Icon name="plus" />
-              </NewLink>
-            </>
-          )}
           <div className={cn("lg:hidden", isHome && "hidden")}>
             <Logo onDark={false} className="h-8" />
           </div>
@@ -274,10 +255,4 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
       </div>
     </div>
   );
-}
-
-/** Link to Home that also clears the current chat (Home may already be open). */
-function NewLink(props) {
-  const { startNewChat } = useHomeMode();
-  return <Link href="/" onClick={startNewChat} {...props} />;
 }
