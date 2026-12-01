@@ -44,7 +44,8 @@ const manifestSchema = z.object({
   key: z
     .object({
       name: z.string().max(100).optional(),
-      access: z.string().max(60).optional(),
+      // Display-only label: clip a long one rather than refuse the whole manifest.
+      access: z.preprocess((v) => (typeof v === "string" ? v.slice(0, 60) : v), z.string().max(60).optional()),
       expiresAt: z.string().max(40).nullable().optional(),
     })
     .default({}),
