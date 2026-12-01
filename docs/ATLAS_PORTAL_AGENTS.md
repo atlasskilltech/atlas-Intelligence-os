@@ -120,6 +120,8 @@ Exact scope names are those on each portal's IntelligenceOS key screen.
 
 ## Connecting a portal, end to end
 
+Operator checklist for all ten, with the live health check (`npm run network:check`): [CONNECT_ALL_AGENTS.md](CONNECT_ALL_AGENTS.md).
+
 1. **On the portal** (admin): open its IntelligenceOS Connector / Keys page, create a key with the
    read scopes, the ask/brain scopes and the agent-sync scopes. For NOVA, MIRA, SAGE, ARYA, ORIN, IRIS and LYRA keep
    **Acts as the signed-in user** on.
