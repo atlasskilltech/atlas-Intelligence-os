@@ -237,6 +237,24 @@ function Drawer({ agent, now, onClose }) {
                 The last check could not reach {agent.portal}{agent.pull?.error ? ` (${agent.pull.error})` : ""}. NEXUS tries again every minute.
               </p>
             )}
+            {!isNexus && agent.activityScope === "own" && (
+              <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                <p className="font-medium">Only one person&apos;s activity is shown.</p>
+                <p className="mt-1">
+                  NEXUS checks {agent.persona} as the account set in “Super memory runs as” for this plugin, and {agent.portal} only
+                  lets that account see its own {agent.persona} activity. {agent.persona} can look idle here while other people are
+                  using it.
+                </p>
+                <p className="mt-1">
+                  To see everyone&apos;s activity, give that account a role with “System: view” in {agent.portal}, or set “Super
+                  memory runs as” to a {agent.portal} admin under{" "}
+                  <Link href="/connectors" className="font-medium underline">
+                    Plugins
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
             {!isNexus && agent.supportsActivity === false && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
                 {agent.portal} does not offer the {agent.persona.toLowerCase()}_activity action yet; only pushed activity is shown. Update the portal and re-sync.

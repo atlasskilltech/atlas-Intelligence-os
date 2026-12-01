@@ -266,3 +266,34 @@ test("NEXUS offers agents_activity and answers from it", async () => {
   assert.match(seen.messages.at(-1).content, /waitingConfirmations/);
   assert.match(r.answer, /3 proposals/);
 });
+
+test("network: a portal that only returns the run-as account's own activity is flagged (scope own)", async () => {
+  const { storePull, readMirrors } = await import("../src/lib/connectors/projects/projectEvents.js");
+  assert.equal(net.activityScope("own"), "own");
+  assert.equal(net.activityScope("org"), "org");
+  assert.equal(net.activityScope("everyone"), null);
+
+  // storePull keeps the scope, and a failed pull keeps the last known one.
+  await storePull("intl", { at: at(2), baseUrl: "https://intl.example.edu/api/intos/v1", scope: "own", activities: [], status: null, today: null });
+  assert.equal((await readMirrors()).intl.pull.scope, "own");
+  await storePull("intl", { at: at(1), error: "HTTP 502" });
+  assert.equal((await readMirrors()).intl.pull.scope, "own");
+  await storePull("intl", { at: at(0), baseUrl: "https://intl.example.edu/api/intos/v1", scope: "org", activities: [], status: null, today: null });
+  assert.equal((await readMirrors()).intl.pull.scope, "org");
+
+  const intl = { id: "intl", name: "ATLAS International", enabled: true, status: "connected", baseUrl: "https://intl.example.edu/api/intos/v1", manifest: { actions: [{ id: "voya_activity", risk: "read", method: "GET", path: "/activity" }] } };
+  const deps = {
+    now: () => NOW, budgetMs: 200,
+    listProjects: async () => [intl],
+    readMirrors: async () => ({ intl: { pull: { at: at(0.1), error: null, scope: "own" } } }),
+    readSuperMemory: async () => null,
+    listRuns: async () => [],
+  };
+  const n = await net.buildNetwork({ actor: { id: "u1", role: "admin" } }, deps);
+  const voya = n.agents.find((a) => a.persona === "VOYA");
+  assert.equal(voya.connected, true);
+  assert.equal(voya.state, "idle");
+  assert.equal(voya.activityScope, "own");
+  assert.match(net.summarizeForTool(n, { persona: "VOYA" }).agents[0].note, /runs as/);
+  assert.equal(n.agents.find((a) => a.persona === "AILA").activityScope ?? null, null);
+});

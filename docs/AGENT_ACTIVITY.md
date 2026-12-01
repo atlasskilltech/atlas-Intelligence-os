@@ -74,6 +74,9 @@ Query: `since` (ISO, optional), `limit` (default 30, max 100). Returns:
 - state = working if workingNow non-empty, else waiting if waitingConfirmations > 0, else idle.
 - With `X-IntelligenceOS-User` set, apply the repo's normal visibility rules (a scoped person
   sees only their own rows); with no user header (connecting key) return the org view.
+- Optional `scope: "org" | "own"` says which view was returned. IntelligenceOS keeps it per
+  project; `own` puts a warning in the agent's Agent Network drawer (only the "Super memory
+  runs as" account's own activity is visible) and a note in the `agents_activity` tool output.
 
 ## C5. IntelligenceOS (NEXUS) — Agent Network
 - Store `agent.activity` in the project mirror (status + ring of 200), and poll each connected
