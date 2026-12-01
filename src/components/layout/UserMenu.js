@@ -20,7 +20,7 @@ const itemClass = "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 tex
  * a small menu with Settings, Usage, All Agents and Log out. Settings and Usage open the
  * Settings popup (#settings/<tab>) over the current page.
  */
-export default function UserMenu({ user, aiConfigured, onNavigate }) {
+export default function UserMenu({ user, aiConfigured, onNavigate, compact = false }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
@@ -54,7 +54,7 @@ export default function UserMenu({ user, aiConfigured, onNavigate }) {
         <div
           role="menu"
           aria-label="Account"
-          className="absolute inset-x-0 bottom-full z-50 mb-2 rounded-xl border border-white/10 bg-navy-900 p-1.5 shadow-2xl"
+          className={cn("absolute bottom-full z-50 mb-2 rounded-xl border border-white/10 bg-navy-900 p-1.5 shadow-2xl", compact ? "left-0 w-56" : "inset-x-0")}
         >
           {user?.email && <p className="truncate px-2.5 pb-1.5 pt-1 text-xs text-white/50">{user.email}</p>}
           {MENU_ITEMS.map((item) => (
@@ -83,8 +83,11 @@ export default function UserMenu({ user, aiConfigured, onNavigate }) {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={compact ? `Account: ${user?.name || "ATLAS Employee"}` : undefined}
+        title={compact ? user?.name || "Account" : undefined}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/8",
+          "flex w-full items-center gap-2.5 rounded-lg text-left transition-colors hover:bg-white/8",
+          compact ? "justify-center p-1.5" : "px-3 py-2",
           open && "bg-white/8",
         )}
       >
@@ -96,6 +99,8 @@ export default function UserMenu({ user, aiConfigured, onNavigate }) {
             <Icon name="user" className="size-4" />
           </span>
         )}
+        {!compact && (
+        <>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-[13px] font-medium" title={user?.email || undefined}>
             {user?.name || "ATLAS Employee"}
@@ -107,6 +112,8 @@ export default function UserMenu({ user, aiConfigured, onNavigate }) {
           </span>
         </span>
         <Icon name="chevronsUpDown" className="size-4 shrink-0 text-white/40" />
+        </>
+        )}
       </button>
     </div>
   );

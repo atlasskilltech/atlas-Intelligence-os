@@ -8,19 +8,12 @@ import Button from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
+import StatusIcon, { ACTIVITY_STATUS, StatusLegend, statusText } from "./StatusIcon";
 
 const POLL_MS = 5_000;
 const RADIUS = 36; // % of the square, from the centre
 
 const STATE_TONE = { working: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral" };
-const STATE_TEXT = {
-  working: "text-emerald-700",
-  waiting: "text-amber-700",
-  idle: "text-slate-500",
-  unreachable: "text-red-600",
-  offline: "text-slate-400",
-};
-const NODE_STATE = { working: "Working", waiting: "Waiting", idle: "Idle", unreachable: "Unreachable", offline: "Not connected" };
 const ACT_TONE = { started: "success", waiting: "warning", done: "neutral", failed: "danger" };
 const ACT_LABEL = { started: "Working", waiting: "Waiting", done: "Done", failed: "Failed" };
 
@@ -102,6 +95,7 @@ export default function AgentNetwork({ initial }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <NetworkGraph nexus={net?.nexus} agents={agents} onOpen={setOpenId} />
+          <StatusLegend className="border-t border-slate-100 px-4 py-3" />
         </Card>
         <Feed feed={net?.feed || []} now={now} onOpen={setOpenId} />
       </div>
@@ -159,17 +153,14 @@ function Node({ agent, x, y, hub = false, onOpen }) {
       className="group absolute z-10 flex w-[5rem] flex-col items-center rounded-xl p-1 text-center focus-visible:outline-2 focus-visible:outline-brand-500 sm:w-28"
       // Centre the avatar (not the whole label block) on the point; 4px = the button's padding.
       style={{ left: `${x}%`, top: `${y}%`, translate: `-50% calc(var(${hub ? "--hub" : "--node"}) / -2 - 4px)` }}
-      aria-label={`${agent.persona}, ${agent.role}: ${STATUS_LABEL[state]}`}
+      aria-label={`${agent.persona}, ${agent.role}: ${statusText(state, agent.waitingConfirmations)}`}
     >
       <AgentAvatar agent={agent} size={hub ? "var(--hub)" : "var(--node)"} status={state} className="transition-transform group-hover:scale-105" />
       <span className="mt-1.5 flex flex-col items-center rounded-md bg-surface/90 px-1.5 py-0.5">
         <span className={cn("font-bold leading-tight text-ink", hub ? "text-sm" : "text-xs sm:text-sm")}>{agent.persona}</span>
         <span className="hidden text-[11px] leading-tight text-slate-500 sm:block">{roleName}</span>
         <span className="hidden text-[10px] leading-tight text-slate-400 sm:block">{roleWhere}</span>
-        <span className={cn("mt-0.5 text-[9px] font-semibold uppercase leading-tight tracking-wide sm:text-[10px]", STATE_TEXT[state])}>
-          {NODE_STATE[state]}
-          {agent.waitingConfirmations > 0 ? (state === "waiting" ? ` · ${agent.waitingConfirmations}` : ` · ${agent.waitingConfirmations} to confirm`) : ""}
-        </span>
+        <StatusIcon state={state} count={agent.waitingConfirmations} size="sm" className="mt-1" />
       </span>
     </button>
   );
@@ -195,7 +186,7 @@ function Feed({ feed, now, onOpen }) {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-xs">
                     <span className="font-semibold text-ink">{a.persona}</span>
-                    <Badge tone={ACT_TONE[a.state]} className="px-1.5 py-0 text-[10px]">{ACT_LABEL[a.state]}</Badge>
+                    <StatusIcon state={a.state} table={ACTIVITY_STATUS} size="sm" />
                     <span className="ml-auto shrink-0 text-slate-400">{ago(a.at, now)}</span>
                   </span>
                   <span className="mt-0.5 block text-sm text-slate-700">{a.title}</span>
