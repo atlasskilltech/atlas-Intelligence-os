@@ -1,6 +1,6 @@
 # ATLAS portal agents: brain and autonomy architecture
 
-One super agent (NEXUS, in IntelligenceOS) and the portal agents: Aila (CRM), VOYA (International), KAIRO (Career Services), MIRA (HRMS), SAGE (LearnX), ARYA (Admissions) and NOVA (Dashboard).
+One super agent (NEXUS, in IntelligenceOS) and the portal agents: Aila (CRM), VOYA (International), KAIRO (Career Services), MIRA (HRMS), SAGE (LearnX), ARYA (Admissions), NOVA (Dashboard), ORIN (Procurement), IRIS (Web Insight) and LYRA (Research Publication).
 
 The Automation Advisor layer is built in Aila, VOYA, KAIRO, MIRA and SAGE. ARYA and NOVA follow the same pattern when their repositories are added.
 This document says what each agent must have so that it reads all of its portal's data, thinks about it and acts on it safely.

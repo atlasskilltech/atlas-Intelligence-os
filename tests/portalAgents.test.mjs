@@ -6,10 +6,10 @@ const reg = await import("../src/lib/portals/portalAgents.js");
 const { plannerSystemPrompt } = await import("../src/lib/planner/prompts.js");
 const { PROMPT_SUGGESTIONS } = await import("../src/components/agents/suggestions.js");
 
-const PERSONAS = { crm: "AILA", career_services: "KAIRO", international: "VOYA", dashboard: "NOVA", hrms: "MIRA", learnx: "SAGE", admissions: "ARYA" };
+const PERSONAS = { crm: "AILA", career_services: "KAIRO", international: "VOYA", dashboard: "NOVA", hrms: "MIRA", learnx: "SAGE", admissions: "ARYA", procurement: "ORIN", web_insight: "IRIS", research: "LYRA" };
 
-test("registry: seven portal agents, unique ids and actions, ask_/_brain naming", () => {
-  assert.equal(reg.PORTAL_AGENTS.length, 7);
+test("registry: ten portal agents, unique ids and actions, ask_/_brain naming", () => {
+  assert.equal(reg.PORTAL_AGENTS.length, 10);
   const ids = new Set();
   const actions = new Set();
   for (const p of reg.PORTAL_AGENTS) {
@@ -64,7 +64,10 @@ test("portalAgentFor: actions win over the name, name is the fallback", () => {
   assert.equal(reg.portalAgentFor({ name: "ATLAS Dashboard" }).persona, "NOVA");
   assert.equal(reg.portalAgentFor({ name: "ATLAS CRM" }).persona, "AILA");
   assert.equal(reg.portalAgentFor({ name: "ATLAS Career Services" }).persona, "KAIRO");
-  assert.equal(reg.portalAgentFor({ name: "ATLAS Procurement" }), null);
+  assert.equal(reg.portalAgentFor({ name: "ATLAS Procurement" }).persona, "ORIN");
+  assert.equal(reg.portalAgentFor({ name: "ATLAS Web Insight" }).persona, "IRIS");
+  assert.equal(reg.portalAgentFor({ name: "Research Publication" }).persona, "LYRA");
+  assert.equal(reg.portalAgentFor({ name: "Some other project" }), null);
   assert.equal(reg.portalAgentFor(null), null);
 });
 
@@ -141,4 +144,23 @@ test("every agent records what its name stands for, plus the NEXUS super agent",
   for (const p of reg.PORTAL_AGENTS) assert.ok(typeof p.meaning === "string" && p.meaning.length > 5, p.persona);
   assert.equal(reg.SUPER_AGENT.name, "NEXUS");
   assert.equal(reg.SUPER_AGENT.meaning, "Networked Executive for Unified Systems");
+});
+
+test("Procurement / Web Insight / Research: presets, existing connections recognised by host", () => {
+  const by = Object.fromEntries(reg.portalPresets().map((p) => [p.id, p]));
+  if (!process.env.NEXT_PUBLIC_ATLAS_PROCUREMENT_AGENT_URL) assert.equal(by.procurement.baseUrl, "https://procurement.atlasskilltech.app/agent-api");
+  if (!process.env.NEXT_PUBLIC_ATLAS_WEB_INSIGHT_AGENT_URL) assert.equal(by.web_insight.baseUrl, "https://webinsight.atlasskilltech.app/api/agent-api");
+  if (!process.env.NEXT_PUBLIC_ATLAS_RESEARCH_AGENT_URL) assert.equal(by.research.baseUrl, "https://research.atlasskilltech.app/agent-api");
+  for (const id of ["procurement", "web_insight", "research"]) {
+    assert.equal(by[id].delegated, true, id);
+    assert.equal(by[id].persona, PERSONAS[id]);
+  }
+  // Plugins connected before the personas existed (any name) are matched by their host.
+  assert.equal(reg.portalAgentFor({ name: "Purchasing", baseUrl: "https://procurement.atlasskilltech.app/agent-api" }).persona, "ORIN");
+  assert.equal(reg.portalAgentFor({ name: "Website", baseUrl: "https://webinsight.atlasskilltech.app/api/agent-api" }).persona, "IRIS");
+  assert.equal(reg.portalAgentFor({ name: "Papers", baseUrl: "https://research.atlasskilltech.app/agent-api" }).persona, "LYRA");
+  // …and by their branded actions once the portal publishes them.
+  assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "orin_brain" }] }).persona, "ORIN");
+  assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "ask_iris" }] }).persona, "IRIS");
+  assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "lyra_memory" }] }).persona, "LYRA");
 });

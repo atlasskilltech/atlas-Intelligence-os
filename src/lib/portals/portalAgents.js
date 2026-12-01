@@ -24,6 +24,9 @@ const ENV_HOSTS = {
   learnx: process.env.NEXT_PUBLIC_ATLAS_LEARNX_AGENT_URL,
   admissions: process.env.NEXT_PUBLIC_ATLAS_ADMISSIONS_AGENT_URL,
   international: process.env.NEXT_PUBLIC_ATLAS_INTERNATIONAL_AGENT_URL,
+  procurement: process.env.NEXT_PUBLIC_ATLAS_PROCUREMENT_AGENT_URL,
+  web_insight: process.env.NEXT_PUBLIC_ATLAS_WEB_INSIGHT_AGENT_URL,
+  research: process.env.NEXT_PUBLIC_ATLAS_RESEARCH_AGENT_URL,
 };
 
 /** IntelligenceOS's own super agent, which works across every portal agent below. */
@@ -182,6 +185,66 @@ export const PORTAL_AGENTS = [
       delegated: true,
     },
   },
+  {
+    id: "procurement",
+    portal: "ATLAS Procurement",
+    persona: "ORIN",
+    meaning: "Orders, Requisitions & Inventory Navigator",
+    focus: "purchase requests and approvals, canvassing and quotes, purchase orders, goods receipts, vendors, inventory and spend",
+    askAction: "ask_orin",
+    brainAction: "orin_brain",
+    memoryAction: "orin_memory",
+    activityAction: "orin_activity",
+    role: "Purchasing · Procurement",
+    color: "#1d4ed8",
+    avatar: "/agents/orin.svg",
+    nameMatch: /procurement|purchas/i,
+    preset: {
+      baseUrl: ENV_HOSTS.procurement || "https://procurement.atlasskilltech.app/agent-api",
+      keyHint: "ATLAS Procurement → Settings → IntelligenceOS keys → New key (tick “agents” to let NEXUS run ORIN's automations).",
+      delegated: true,
+    },
+  },
+  {
+    id: "web_insight",
+    portal: "ATLAS Web Insight",
+    persona: "IRIS",
+    meaning: "Insight, Reporting & Intelligence Scout",
+    focus: "website SEO and analytics, page audits, technical issues, servers and SSL, competitors, team tasks, reports and invoices",
+    askAction: "ask_iris",
+    brainAction: "iris_brain",
+    memoryAction: "iris_memory",
+    activityAction: "iris_activity",
+    role: "Web Analyst · Web Insight",
+    color: "#0891b2",
+    avatar: "/agents/iris.svg",
+    nameMatch: /web\s*insight/i,
+    preset: {
+      baseUrl: ENV_HOSTS.web_insight || "https://webinsight.atlasskilltech.app/api/agent-api",
+      keyHint: "ATLAS Web Insight → Settings → Agent API → Generate key.",
+      delegated: true,
+    },
+  },
+  {
+    id: "research",
+    portal: "ATLAS Research Publication",
+    persona: "LYRA",
+    meaning: "Literature & Your Research Assistant",
+    focus: "paper submissions, desk and peer reviews, editorial decisions, revisions, publications, volumes and research achievements",
+    askAction: "ask_lyra",
+    brainAction: "lyra_brain",
+    memoryAction: "lyra_memory",
+    activityAction: "lyra_activity",
+    role: "Research Guide · Research Publication",
+    color: "#be123c",
+    avatar: "/agents/lyra.svg",
+    nameMatch: /research|publication/i,
+    preset: {
+      baseUrl: ENV_HOSTS.research || "https://research.atlasskilltech.app/agent-api",
+      keyHint: "ATLAS Research → admin sidebar → IntelligenceOS keys → Create key.",
+      delegated: true,
+    },
+  },
 ];
 
 const BY_ACTION = new Map();
@@ -268,7 +331,7 @@ export function portalAgentFor(project) {
   //    "ATLAS Dashboard admissions" is the Dashboard, not Admissions.
   const name = String(project.name || project.manifest?.project?.name || "");
   if (!name) return null;
-  const order = ["dashboard", "career_services", "international", "learnx", "hrms", "crm", "admissions"];
+  const order = ["dashboard", "career_services", "international", "learnx", "hrms", "crm", "procurement", "web_insight", "research", "admissions"];
   for (const id of order) {
     const p = getPortalAgent(id);
     if (p.nameMatch.test(name)) return p;

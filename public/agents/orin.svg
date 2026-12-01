@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="ORIN">
+<defs><radialGradient id="bg-orin" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#1d4ed8"/></radialGradient><clipPath id="c-orin"><circle cx="64" cy="64" r="62"/></clipPath></defs>
+<circle cx="64" cy="64" r="62" fill="url(#bg-orin)"/>
+<g clip-path="url(#c-orin)">
+<path d="M22 128c2-22 18-34 42-34s40 12 42 34z" fill="#1e3a8a"/>
+<path d="M54 94l10 12 10-12" fill="#f8fafc"/><path d="M62 100h4l2 28h-8z" fill="#0f172a"/>
+<rect x="57" y="82" width="14" height="14" rx="5" fill="#c68863"/>
+<ellipse cx="64" cy="64" rx="21" ry="24" fill="#c68863"/>
+<ellipse cx="43" cy="66" rx="3.5" ry="5" fill="#c68863"/><ellipse cx="85" cy="66" rx="3.5" ry="5" fill="#c68863"/>
+<path d="M42 60c-2-20 10-30 22-30 14 0 25 9 22 30-3-9-9-14-22-15-11 0-19 5-22 15z" fill="#1f2937"/>
+<circle cx="56" cy="64" r="2.6" fill="#1f2937"/><circle cx="72" cy="64" r="2.6" fill="#1f2937"/>
+<path d="M51 57q5-3 9 0M68 57q5-3 9 0" stroke="#1f2937" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M57 76q7 6 14 0" stroke="#7f1d1d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="51" cy="72" r="3" fill="#f87171" opacity=".25"/><circle cx="77" cy="72" r="3" fill="#f87171" opacity=".25"/>
+<rect x="80" y="100" width="20" height="24" rx="3" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/><rect x="86" y="97" width="8" height="5" rx="1.5" fill="#fbbf24"/>
+<path d="M84 108h12M84 113h12M84 118h8" stroke="#1d4ed8" stroke-width="1.8" stroke-linecap="round"/>
+</g></svg>
