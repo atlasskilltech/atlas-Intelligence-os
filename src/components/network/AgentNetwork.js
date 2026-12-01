@@ -8,12 +8,12 @@ import Button from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
-import StatusIcon, { ACTIVITY_STATUS, StatusLegend, statusText } from "./StatusIcon";
+import StatusIcon, { ACTIVITY_STATUS, AGENT_STATUS, StatusLegend, agentStatuses, statusText } from "./StatusIcon";
 
 const POLL_MS = 5_000;
 const RADIUS = 36; // % of the square, from the centre
 
-const STATE_TONE = { working: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral" };
+const STATE_TONE = { working: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral", connected: "brand" };
 const ACT_TONE = { started: "success", waiting: "warning", done: "neutral", failed: "danger" };
 const ACT_LABEL = { started: "Working", waiting: "Waiting", done: "Done", failed: "Failed" };
 
@@ -145,6 +145,8 @@ function NetworkGraph({ nexus, agents, onOpen }) {
 
 function Node({ agent, x, y, hub = false, onOpen }) {
   const state = agent.connected ? agent.state : "offline";
+  const { connection, activity } = agentStatuses(agent);
+  const said = [AGENT_STATUS[connection].label, activity && statusText(activity, agent.waitingConfirmations)].filter(Boolean).join(", ");
   const [roleName, roleWhere] = String(agent.role || "").split(" · ");
   return (
     <button
@@ -153,21 +155,30 @@ function Node({ agent, x, y, hub = false, onOpen }) {
       className="group absolute z-10 flex w-[5rem] flex-col items-center rounded-xl p-1 text-center focus-visible:outline-2 focus-visible:outline-brand-500 sm:w-28"
       // Centre the avatar (not the whole label block) on the point; 4px = the button's padding.
       style={{ left: `${x}%`, top: `${y}%`, translate: `-50% calc(var(${hub ? "--hub" : "--node"}) / -2 - 4px)` }}
-      aria-label={`${agent.persona}, ${agent.role}: ${statusText(state, agent.waitingConfirmations)}`}
+      aria-label={`${agent.persona}, ${agent.role}: ${said}`}
     >
       <span className="relative transition-transform group-hover:scale-105">
         <AgentAvatar agent={agent} size={hub ? "var(--hub)" : "var(--node)"} status={state} />
         {/*
-          Status sits on the avatar's ring at 1 o'clock (the persona art keeps its own
-          props at the bottom right), so it never collides with labels or neighbours.
-          The icon's centre is on the ring; a waiting count grows outwards to the right.
+          Both statuses sit on the avatar's ring (the persona art keeps its own props at
+          the bottom right), so they never collide with labels or neighbours:
+          connection at 11 o'clock, activity at 1 o'clock. Each icon's centre is on the
+          ring; a waiting count grows outwards to the right.
         */}
         <span
           className="absolute rounded-full bg-surface p-0.5 shadow-sm"
-          style={{ left: "calc(85.4% - 12px)", top: "14.6%", translate: "0 -50%" }}
+          style={{ left: "14.6%", top: "14.6%", translate: "-50% -50%" }}
         >
-          <StatusIcon state={state} count={agent.waitingConfirmations} size="sm" />
+          <StatusIcon state={connection} size="sm" />
         </span>
+        {activity && (
+          <span
+            className="absolute rounded-full bg-surface p-0.5 shadow-sm"
+            style={{ left: "calc(85.4% - 12px)", top: "14.6%", translate: "0 -50%" }}
+          >
+            <StatusIcon state={activity} count={agent.waitingConfirmations} size="sm" />
+          </span>
+        )}
       </span>
       <span className="mt-1.5 flex flex-col items-center rounded-md bg-surface/90 px-1.5 py-0.5">
         <span className={cn("font-bold leading-tight text-ink", hub ? "text-sm" : "text-xs sm:text-sm")}>{agent.persona}</span>
@@ -214,6 +225,7 @@ function Feed({ feed, now, onOpen }) {
 
 function Drawer({ agent, now, onClose }) {
   const state = agent.connected ? agent.state : "offline";
+  const { connection, activity } = agentStatuses(agent);
   const isNexus = agent.id === "nexus";
   const t = agent.today || {};
   return (
@@ -226,8 +238,9 @@ function Drawer({ agent, now, onClose }) {
             <p className="text-lg font-bold text-ink">{agent.persona}</p>
             <p className="text-sm text-slate-500">{agent.role}</p>
             <p className="mt-0.5 text-xs text-slate-400">{agent.meaning}</p>
-            <div className="mt-2">
-              <Badge tone={STATE_TONE[state]}>{STATUS_LABEL[state]}</Badge>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Badge tone={STATE_TONE[connection]}>{STATUS_LABEL[connection]}</Badge>
+              {activity && <Badge tone={STATE_TONE[activity]}>{STATUS_LABEL[activity]}</Badge>}
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100">

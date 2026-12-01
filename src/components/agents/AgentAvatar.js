@@ -20,6 +20,7 @@ export const STATUS_LABEL = {
   idle: "Idle",
   unreachable: "Unreachable",
   offline: "Not connected",
+  connected: "Connected",
 };
 
 export default function AgentAvatar({ agent, src, name, size = 40, status = null, pulse = true, className, title }) {
