@@ -359,6 +359,11 @@ const LINKS = [
   [["hrms", "dashboard"], "An HRMS employee (MIRA) is the faculty / staff member in the Dashboard's timetable, invigilation and attendance (NOVA)."],
   [["dashboard", "learnx"], "Courses and attendance in the Dashboard (NOVA) line up with LearnX courses and learner progress (SAGE)."],
   [["dashboard", "admissions"], "The Dashboard's admissions figures (NOVA) are a roll-up of the Admissions pipeline (ARYA)."],
+  [["hrms", "procurement"], "A Procurement requester or approver (ORIN) is an HRMS employee (MIRA) — departments and reporting managers come from the same staff records."],
+  [["procurement", "web_insight"], "Supplier invoices read by Web Insight's Invoice Agent (IRIS) settle the purchase orders raised in Procurement (ORIN) — match on PO number and vendor."],
+  [["web_insight", "crm"], "Website traffic and search performance in Web Insight (IRIS) feed the enquiries and leads CRM counsellors work on (AILA)."],
+  [["research", "hrms"], "Faculty authors and reviewers in Research Publication (LYRA) are HRMS employees (MIRA)."],
+  [["research", "learnx"], "Student authors in Research Publication (LYRA) are LearnX learners (SAGE)."],
 ];
 
 export function crossPortalLinks(agentIds) {

@@ -85,7 +85,8 @@ test("effective state: unreachable after a failed pull, working only while fresh
 
 test("registry: every agent has an avatar file, role, colour and activity action", () => {
   const all = [reg.SUPER_AGENT, ...reg.PORTAL_AGENTS];
-  assert.equal(all.length, 8);
+  assert.equal(all.length, reg.PORTAL_AGENTS.length + 1);
+  assert.equal(reg.PORTAL_AGENTS.length, 10);
   for (const a of all) {
     const name = a.persona || a.name;
     assert.equal(a.avatar, `/agents/${name.toLowerCase()}.svg`, name);
@@ -162,7 +163,7 @@ test("network: shape, pull when stale, unreachable recorded, unconnected agents 
   });
   const n = await net.buildNetwork({ actor: { id: "u1", role: "admin" } }, deps);
   assert.equal(calls.fetch, 1, "HRMS was pushed 12 s ago: only the stale CRM is pulled");
-  assert.equal(n.agents.length, 7);
+  assert.equal(n.agents.length, 10);
   const aila = n.agents.find((a) => a.persona === "AILA");
   assert.equal(aila.state, "waiting");
   assert.equal(aila.waitingConfirmations, 3);
@@ -232,7 +233,7 @@ test("agents_activity tool output is bounded and carries no emails or phone numb
   const text = JSON.stringify(out);
   assert.doesNotMatch(text, /@atlas\.edu|9876543210/);
   assert.ok(text.length < 8_000);
-  assert.equal(out.agents.length, 8);
+  assert.equal(out.agents.length, 11);
   for (const a of out.agents) assert.ok(a.recent.length <= 5 && a.workingNow.length <= 3);
   assert.equal(net.summarizeForTool(n, { persona: "aila" }).agents.length, 1);
 });

@@ -13,6 +13,9 @@ behave alike. Copy the rules faithfully; adapt only the plumbing to the repo.
 | HRMS | MIRA | /home/user/uat-hr | src/modules/mira/* (obey uat-hr/CLAUDE.md) |
 | LearnX | SAGE | /home/user/uat-learnx | services/sage/*, utils/sageIdentity.js |
 | Admissions | ARYA | /home/user/uat-admissions | services/arya/* |
+| Procurement | ORIN | /home/user/procurement | src/agent/* (assistant runtime + tools), src/agentApi/* |
+| Web Insight | IRIS | /home/user/uat-webinsight | src/lib/agent-api/*, src/lib/invoice/agent/* |
+| Research Publication | LYRA | /home/user/research-publication-portal | lib/agentApi/* |
 | IntelligenceOS | NEXUS (super agent) | /home/user/atlas-Intelligence-os | src/lib/assistant/assistant.js, src/lib/portals/portalAgents.js (SUPER_AGENT) |
 
 ## Part A — Etiquette ("basic hygiene every agent knows")

@@ -132,6 +132,42 @@ export const PROMPT_SUGGESTIONS = [
       "Every evening at 7:00 PM, ask ARYA in ATLAS Admissions which chatbot leads from today have not yet been pushed to the CRM, with the reason for each. Notify me with the count and the list. If ARYA proposes pushing them, include its confirm link so I can approve it in ATLAS Admissions.",
   },
 
+  // ── ATLAS Procurement (ORIN) ──
+  {
+    label: "Approvals stuck in procurement",
+    prompt:
+      "Every weekday at 10:30 AM, read ORIN's brain in ATLAS Procurement and list purchase requests waiting at any approval stage for more than 3 days, grouped by stage and approver with the oldest first, plus any SLA breaches. Create a report and notify me with the number pending. Do not approve or reject anything.",
+  },
+  {
+    label: "POs awaiting goods receipt",
+    prompt:
+      "Every Monday at 9:30 AM, ask ORIN in ATLAS Procurement which purchase orders are past their expected delivery with no or only partial goods receipt, grouped by vendor with the oldest first. Create a report and notify me.",
+  },
+
+  // ── ATLAS Web Insight (IRIS) ──
+  {
+    label: "Weekly website health",
+    prompt:
+      "Every Monday at 9:00 AM, read IRIS's brain in ATLAS Web Insight and build the website health brief: Search Console clicks and impressions vs the previous week, open technical issues by severity, sites down and SSL certificates expiring in the next 30 days. Keep the key numbers first, create a report and notify me.",
+  },
+  {
+    label: "Overdue web tasks",
+    prompt:
+      "Every weekday at 5:30 PM, ask IRIS in ATLAS Web Insight which work tasks are overdue or due tomorrow, grouped by owner. If there are none, finish without notifying; otherwise notify me with the list.",
+  },
+
+  // ── ATLAS Research Publication (LYRA) ──
+  {
+    label: "Review pipeline watch",
+    prompt:
+      "Every weekday at 11:30 AM, read LYRA's brain in ATLAS Research Publication and list papers waiting for desk review, reviewer assignment or overdue peer reviews, and decisions waiting for approval, with counts by stage. Create a report and notify me. Do not change any paper.",
+  },
+  {
+    label: "Monthly publication summary",
+    prompt:
+      "On the 1st of every month at 10:00 AM, ask LYRA in ATLAS Research Publication for last month's submissions, acceptances, rejections and publications, and what is scheduled to publish next. Create a report and notify me.",
+  },
+
   {
     label: "Research submission check",
     prompt: "When a new research paper is submitted, check that the required fields are filled in and notify the reviewer.",
