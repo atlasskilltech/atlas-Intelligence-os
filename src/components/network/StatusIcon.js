@@ -11,8 +11,19 @@ export const AGENT_STATUS = {
   waiting: { icon: "clock", label: "Waiting for you", tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" },
   idle: { icon: "pause", label: "Idle", tone: "bg-slate-200 text-slate-600 dark:bg-white/15 dark:text-slate-100" },
   unreachable: { icon: "alert", label: "Unreachable", tone: "bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-300" },
-  offline: { icon: "plug", label: "Not connected", tone: "bg-slate-100 text-slate-400 dark:bg-white/5 dark:text-slate-500" },
+  offline: { icon: "plugOff", label: "Not connected", tone: "bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400" },
+  connected: { icon: "plug", label: "Connected", tone: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300" },
 };
+
+/**
+ * One network agent's two statuses. Connection: is the portal connected, and
+ * did NEXUS reach it last time. Activity: what it is doing, known only while
+ * the portal is reachable (null otherwise).
+ */
+export function agentStatuses(agent) {
+  const connection = !agent?.connected || agent.state === "offline" ? "offline" : agent.state === "unreachable" ? "unreachable" : "connected";
+  return { connection, activity: connection === "connected" ? agent.state || "idle" : null };
+}
 
 export const ACTIVITY_STATUS = {
   started: { icon: "refresh", label: "Working", tone: AGENT_STATUS.working.tone, spin: true },
@@ -53,12 +64,12 @@ export default function StatusIcon({ state, count = 0, table = AGENT_STATUS, siz
 }
 
 /**
- * The two things a status can say about an agent: what it is doing, and whether
- * NEXUS can reach it at all. A connection problem replaces the activity state.
+ * The two things shown on every agent: whether NEXUS can reach it (left badge)
+ * and what it is doing (right badge, only while it is reachable).
  */
 export const STATUS_GROUPS = [
+  { label: "Connection", states: ["connected", "unreachable", "offline"] },
   { label: "Activity", states: ["working", "waiting", "idle"] },
-  { label: "Connection", states: ["unreachable", "offline"] },
 ];
 
 /** Legend under the graph so the icons can be read at a glance. */
