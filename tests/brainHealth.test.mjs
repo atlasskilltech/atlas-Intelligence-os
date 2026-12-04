@@ -65,3 +65,8 @@ test("brainHealth: asks only read *_brain / *_automation_advice on connected age
   assert.equal(h.allHealthy, false);
   assert.equal(h.counts.healthy, 1);
 });
+
+test("summarise: names the portal's agent from the whole project", () => {
+  const r = summarise({ id: "ch", name: "Corporate Hustle", baseUrl: "https://careerconnect.atlasskilltech.app/api/intos/v1" }, null, null, { now: NOW });
+  assert.equal(r.agentId, "career_services");
+});

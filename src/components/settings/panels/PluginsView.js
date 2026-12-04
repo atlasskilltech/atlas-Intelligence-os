@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ProjectAvatar, RowMenu, api, pluginSummary } from "@/components/connectors/ProjectsSection";
+import { PluginIcon, RowMenu, api, pluginSummary } from "@/components/connectors/ProjectsSection";
 import Badge from "@/components/ui/Badge";
 import Icon from "@/components/ui/Icon";
 import { Alert } from "@/components/ui/States";
@@ -19,7 +19,7 @@ const isActive = (p) => p.enabled && p.status === "connected";
 function Row({ p, isAdmin, busy, onToggle }) {
   return (
     <li className={`group relative flex items-center gap-3 py-3 ${!p.enabled ? "opacity-60" : ""}`}>
-      <ProjectAvatar name={p.name} baseUrl={p.baseUrl} className="size-9" />
+      <PluginIcon project={p} size={36} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
           <Link href={`/connectors/projects/${p.id}`} className="truncate after:absolute after:inset-0 group-hover:text-brand-600">
