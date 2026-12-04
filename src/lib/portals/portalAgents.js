@@ -75,7 +75,9 @@ export const PORTAL_AGENTS = [
     role: "Placements · Career Services",
     color: "#d97706",
     avatar: "/agents/kairo.svg",
-    nameMatch: /career\s*(services|connect)/i,
+    // "Corporate Hustle" is the Career Services portal's own brand name.
+    nameMatch: /career\s*(services|connect)|corporate\s*hustle|placements?\b/i,
+    hostMatch: /career|corporate|hustle|placement/i,
     preset: {
       baseUrl: "https://uat-careerconnect.atlasskilltech.app/api/intos/v1",
       keyHint: "Career Services → Admin → Settings → IntelligenceOS Connector → Generate API key.",
@@ -95,7 +97,9 @@ export const PORTAL_AGENTS = [
     role: "Global Mobility · International",
     color: "#0284c7",
     avatar: "/agents/voya.svg",
-    nameMatch: /international/i,
+    // The International portal runs on the "progression" host.
+    nameMatch: /international|progression|global\s*mobility|overseas/i,
+    hostMatch: /international|progression/i,
     // Acts as the signed-in user so VOYA keeps each person's RBAC scope in the portal.
     preset: {
       baseUrl: ENV_HOSTS.international || "https://progression.atlasskilltech.app/api/intos/v1",
@@ -324,6 +328,18 @@ export function portalAgentFor(project) {
       if (byOrigin) return byOrigin;
     } catch {
       /* not a URL — fall through to the name */
+    }
+  }
+
+  // 3b. The host names its portal (e.g. a production "careerconnect" or
+  //     "progression" host whose origin differs from the preset's).
+  if (baseUrl) {
+    try {
+      const host = new URL(baseUrl).hostname;
+      const byHost = PORTAL_AGENTS.find((p) => p.hostMatch && p.hostMatch.test(host));
+      if (byHost) return byHost;
+    } catch {
+      /* not a URL */
     }
   }
 

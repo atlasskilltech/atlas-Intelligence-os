@@ -9,6 +9,7 @@ import "server-only";
 
 import { callAction } from "./projectConnector.js";
 import { listProjects } from "./projectRepo.js";
+import { portalAgentFor } from "../../portals/portalAgents.js";
 
 export const STALE_HOURS = 26;
 const TOP = 3;
@@ -24,6 +25,9 @@ function hoursSince(ts, now) {
 export function summarise(project, brainRes, adviceRes, { now = Date.now() } = {}) {
   const row = {
     projectId: project.id, name: project.name,
+    // Resolved from the whole project (stored id, actions, host, name) so the
+    // page can show the right agent even when the plugin was renamed.
+    agentId: portalAgentFor(project)?.id || null,
     brain: { available: !!brainRes, ok: false, builtAt: null, ageHours: null, stale: null, building: false, observations: 0, high: [], gaps: 0, error: "" },
     advice: { available: !!adviceRes, ok: false, open: 0, top: [], autoDraft: null, error: "" },
     verdict: "unknown", note: "",
