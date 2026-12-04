@@ -70,3 +70,12 @@ test("summarise: names the portal's agent from the whole project", () => {
   const r = summarise({ id: "ch", name: "Corporate Hustle", baseUrl: "https://careerconnect.atlasskilltech.app/api/intos/v1" }, null, null, { now: NOW });
   assert.equal(r.agentId, "career_services");
 });
+
+test("each row names its portal agent from the project, not just the name", () => {
+  // A renamed plugin ("Corporate Hustle") still finds KAIRO through its brain action.
+  const renamed = summarise({ id: "cs", name: "Corporate Hustle", manifest: { actions: [{ id: "kairo_brain", risk: "read" }] } }, null, null, { now: NOW });
+  assert.equal(renamed.agentId, "career_services");
+  // A misspelt name with a stored portalAgentId still finds VOYA.
+  assert.equal(summarise({ id: "i", name: "ATLAS Internation", portalAgentId: "international" }, null, null, { now: NOW }).agentId, "international");
+  assert.equal(summarise({ id: "x", name: "Something else" }, null, null, { now: NOW }).agentId, null);
+});
