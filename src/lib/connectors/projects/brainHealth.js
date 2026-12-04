@@ -25,8 +25,8 @@ function hoursSince(ts, now) {
 export function summarise(project, brainRes, adviceRes, { now = Date.now() } = {}) {
   const row = {
     projectId: project.id, name: project.name,
-    // Resolved here from the full project (stored agent id, action ids, host), not
-    // the free-text name the page sees, so a renamed plugin keeps its agent.
+    // Resolved from the whole project (stored id, actions, host, name) so the
+    // page can show the right agent even when the plugin was renamed.
     agentId: portalAgentFor(project)?.id || null,
     brain: { available: !!brainRes, ok: false, builtAt: null, ageHours: null, stale: null, building: false, observations: 0, high: [], gaps: 0, error: "" },
     advice: { available: !!adviceRes, ok: false, open: 0, top: [], autoDraft: null, error: "" },

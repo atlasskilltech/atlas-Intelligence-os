@@ -104,7 +104,7 @@ export default function SuperMemorySection() {
 
   const building = busy || memory?.building;
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader
         title={
           <span className="inline-flex items-center gap-2">

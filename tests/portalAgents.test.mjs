@@ -164,3 +164,11 @@ test("Procurement / Web Insight / Research: presets, existing connections recogn
   assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "ask_iris" }] }).persona, "IRIS");
   assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "lyra_memory" }] }).persona, "LYRA");
 });
+
+test("portalAgentFor: brand names and production hosts (Corporate Hustle, International)", () => {
+  assert.equal(reg.portalAgentFor({ name: "Corporate Hustle" }).persona, "KAIRO");
+  assert.equal(reg.portalAgentFor({ name: "Jobs", baseUrl: "https://careerconnect.atlasskilltech.app/api/intos/v1" }).persona, "KAIRO");
+  assert.equal(reg.portalAgentFor({ name: "Global office", baseUrl: "https://progression.atlasskilltech.app/api/intos/v1" }).persona, "VOYA");
+  assert.equal(reg.portalAgentFor({ name: "ATLAS Progression" }).persona, "VOYA");
+  assert.equal(reg.portalAgentFor({ name: "ATLAS International" }).persona, "VOYA");
+});

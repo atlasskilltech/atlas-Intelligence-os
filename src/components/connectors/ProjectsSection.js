@@ -9,7 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Alert, EmptyState, Spinner } from "@/components/ui/States";
-import { pluginLogo } from "./pluginLogos";
+import { DEFAULT_PLUGIN_LOGO, pluginLogo } from "./pluginLogos";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { portalAgentFor, portalPresets } from "@/lib/portals/portalAgents";
 
@@ -33,14 +33,42 @@ export function ProjectStatus({ project }) {
 }
 
 /** The plugin's logo (see pluginLogos.js); a placeholder until its own logo is added. */
-export function ProjectAvatar({ name, baseUrl = "", className = "size-11" }) {
+export function ProjectAvatar({ name, baseUrl = "", className = "size-11", style }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- small static logo
     <img
+      style={style}
       src={pluginLogo({ name, baseUrl })}
       alt=""
       className={`shrink-0 rounded-xl object-cover ring-1 ring-slate-200 ${className}`}
     />
+  );
+}
+
+/**
+ * The one icon used for a plugin everywhere: its portal agent's avatar
+ * (AILA, KAIRO, VOYA …) when the plugin belongs to a known agent, with the
+ * plugin's own logo as a small badge when it has one. Plugins with no agent
+ * show their logo (or the placeholder).
+ */
+export function PluginIcon({ project, size = 40 }) {
+  const agent = portalAgentFor(project);
+  const logo = pluginLogo({ name: project.name, baseUrl: project.baseUrl });
+  if (!agent) return <ProjectAvatar name={project.name} baseUrl={project.baseUrl} className="" style={{ width: size, height: size }} />;
+  const badge = Math.max(16, Math.round(size * 0.45));
+  return (
+    <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
+      <AgentAvatar agent={agent} size={size} title={`${agent.persona} · ${agent.role}`} />
+      {logo !== DEFAULT_PLUGIN_LOGO && (
+        // eslint-disable-next-line @next/next/no-img-element -- small static logo
+        <img
+          src={logo}
+          alt=""
+          className="absolute -bottom-1 -right-1 rounded-md object-cover ring-2 ring-surface"
+          style={{ width: badge, height: badge }}
+        />
+      )}
+    </span>
   );
 }
 
@@ -125,7 +153,7 @@ export function RowMenu({ p, isAdmin, busy, onToggle }) {
  * and "Your plugins" as a list. Each plugin is an ATLAS app connected with a key
  * from that app; click one to see exactly what its key allows.
  */
-export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys, notice = null }) {
+export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys, notice = null, showTitle = true }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initialProjects);
   const [adding, setAdding] = useState(false);
@@ -157,11 +185,17 @@ export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys
 
   return (
     <section aria-labelledby="plugins-title">
-      <h1 id="plugins-title" className="text-2xl font-semibold tracking-tight text-ink">
-        Plugins
-      </h1>
+      {showTitle ? (
+        <h1 id="plugins-title" className="text-2xl font-semibold tracking-tight text-ink">
+          Plugins
+        </h1>
+      ) : (
+        <h2 id="plugins-title" className="sr-only">
+          All plugins
+        </h2>
+      )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className={`${showTitle ? "mt-6" : ""} flex flex-wrap items-center gap-2`}>
         <label className="relative min-w-0 flex-1 basis-60">
           <span className="sr-only">Search plugins</span>
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -252,15 +286,9 @@ export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys
           {shown.map((p) => {
             const busy = busyId === p.id;
             const problem = p.enabled && p.status !== "connected";
-            const persona = portalAgentFor(p);
             return (
               <li key={p.id} className={`group relative flex items-center gap-3 py-3 ${!p.enabled ? "opacity-60" : ""}`}>
-                <span className="relative shrink-0">
-                  <ProjectAvatar name={p.name} baseUrl={p.baseUrl} className="size-10" />
-                  {persona && (
-                    <AgentAvatar agent={persona} size={20} title={`${persona.persona} · ${persona.role}`} className="absolute -bottom-1 -right-1 ring-2 ring-surface" />
-                  )}
-                </span>
+                <PluginIcon project={p} size={40} />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
                     {/* The name is the row's link: the whole row is clickable. */}
