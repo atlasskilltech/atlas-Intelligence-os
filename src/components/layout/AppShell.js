@@ -45,6 +45,8 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
   const widthRef = useRef(DEFAULT_WIDTH);
   const pathname = usePathname();
   const isHome = pathname === "/" || pathname.startsWith("/chat/");
+  // Pages that use the whole width of the screen instead of a centred column.
+  const isWide = pathname === "/network" || pathname === "/connectors";
 
   // Remember the desktop collapse choice (per browser only; safe if storage is blocked).
   useEffect(() => {
@@ -247,7 +249,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
           <ThemeToggle />
         </header>
 
-        <main className={cn("flex w-full flex-1 flex-col", !isHome && "mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8")}>
+        <main className={cn("flex w-full flex-1 flex-col", !isHome && "mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8", !isHome && (isWide ? "max-w-[1800px]" : "max-w-7xl"))}>
           {children}
         </main>
         <SettingsDialog isAdmin={user?.role === "admin"} />

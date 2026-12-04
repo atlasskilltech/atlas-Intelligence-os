@@ -50,7 +50,7 @@ export default function ConnectorsTabs({ tabs }) {
   const current = tabs.find((t) => t.id === active) || tabs[0];
   return (
     <div>
-      <div role="tablist" aria-label="Plugin sections" onKeyDown={onKey} className="-mx-1 flex gap-1 overflow-x-auto border-b border-slate-200 px-1">
+      <div role="tablist" aria-label="Plugin sections" onKeyDown={onKey} className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-1">
         {tabs.map((t) => {
           const on = t.id === current.id;
           return (
