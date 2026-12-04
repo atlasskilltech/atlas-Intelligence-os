@@ -73,11 +73,11 @@ export default function AgentNetwork({ initial }) {
   const open = all.find((a) => a.id === openId) || null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className="w-full">
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-extrabold tracking-tight text-brand-500">Agent Network</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             NEXUS and every ATLAS portal agent, live. Click an agent to see what it is doing, what waits for you and how fresh its memory is.
           </p>
         </div>
@@ -92,12 +92,15 @@ export default function AgentNetwork({ initial }) {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card>
           <NetworkGraph nexus={net?.nexus} agents={agents} onOpen={setOpenId} />
           <StatusLegend className="border-t border-slate-100 px-4 py-3" />
         </Card>
-        <Feed feed={net?.feed || []} now={now} onOpen={setOpenId} />
+        {/* On wide screens the feed fills exactly the graph card's height and scrolls inside it. */}
+        <div className="relative">
+          <Feed feed={net?.feed || []} now={now} onOpen={setOpenId} />
+        </div>
       </div>
 
       {open && <Drawer agent={open} now={now} onClose={() => setOpenId(null)} />}
@@ -109,12 +112,13 @@ function NetworkGraph({ nexus, agents, onOpen }) {
   const pos = agents.map((_, i) => nodePosition(i, agents.length));
   return (
     <div
-      className="relative mx-auto mb-12 mt-2 aspect-square w-full max-w-[620px] [--hub:clamp(56px,16vw,104px)] [--node:clamp(38px,10vw,64px)]"
+      className="relative mx-auto mb-10 mt-1 aspect-square w-full max-w-[720px] 2xl:aspect-[3/2] 2xl:max-w-[1040px] [--hub:clamp(56px,16vw,104px)] [--node:clamp(38px,10vw,64px)]"
       role="group"
       aria-label="Agent Network"
     >
       <div aria-hidden="true" className="absolute inset-[12%] rounded-full border border-dashed border-slate-200" />
-      <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 size-full">
+      {/* Stretches with the box (an oval on wide screens); strokes stay in screen pixels. */}
+      <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
         {agents.map((a, i) => {
           const working = a.state === "working";
           return (
@@ -126,8 +130,9 @@ function NetworkGraph({ nexus, agents, onOpen }) {
               y2={pos[i].y}
               stroke={a.connected && a.state !== "offline" ? a.color : "currentColor"}
               strokeOpacity={working ? 0.9 : a.connected ? 0.35 : 0.15}
-              strokeWidth={working ? 0.55 : 0.3}
-              strokeDasharray={a.connected ? undefined : "0.6 1.2"}
+              strokeWidth={working ? 3.5 : 2}
+              strokeDasharray={a.connected ? undefined : "4 8"}
+              vectorEffect="non-scaling-stroke"
               className={cn(!a.connected && "text-slate-400", working && "net-flow")}
             />
           );
@@ -191,7 +196,7 @@ function Node({ agent, x, y, hub = false, onOpen }) {
 
 function Feed({ feed, now, onOpen }) {
   return (
-    <Card className="flex max-h-[680px] min-h-0 flex-col">
+    <Card className="flex max-h-[600px] min-h-0 flex-col lg:absolute lg:inset-0 lg:max-h-none">
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <h2 className="text-sm font-semibold text-ink">What&apos;s happening now</h2>
         <span className="text-xs text-slate-400">every 5 s</span>

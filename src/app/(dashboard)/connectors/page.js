@@ -130,7 +130,7 @@ export default async function ConnectorsPage() {
   ].filter(Boolean);
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
+    <div className="w-full">
       <StorageNotice>
         Plugin connections are saved in the server&apos;s temporary folder and can disappear whenever Vercel restarts the app.
         Use the always-on server for connections you rely on.

@@ -50,7 +50,7 @@ export default function ConnectorsTabs({ tabs }) {
   const current = tabs.find((t) => t.id === active) || tabs[0];
   return (
     <div>
-      <div role="tablist" aria-label="Plugin sections" onKeyDown={onKey} className="-mx-1 flex gap-1 overflow-x-auto border-b border-slate-200 px-1">
+      <div role="tablist" aria-label="Plugin sections" onKeyDown={onKey} className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => {
           const on = t.id === current.id;
           return (
@@ -63,7 +63,7 @@ export default function ConnectorsTabs({ tabs }) {
               aria-controls={`panel-${t.id}`}
               tabIndex={on ? 0 : -1}
               onClick={() => open(t.id)}
-              className={`-mb-px inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ${
+              className={`-mb-px inline-flex shrink-0 rounded-t-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ${
                 on ? "border-brand-600 font-medium text-ink" : "border-transparent text-slate-500 hover:text-ink"
               }`}
             >

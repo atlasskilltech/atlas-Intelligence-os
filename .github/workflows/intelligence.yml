@@ -5,6 +5,12 @@ on:
     branches:
       - main
 
+# One deploy at a time: two merges close together must not run npm ci / build
+# in the same server folder at once (the second waits for the first).
+concurrency:
+  group: deploy-intelligence
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
