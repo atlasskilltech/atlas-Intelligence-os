@@ -9,7 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Alert, EmptyState, Spinner } from "@/components/ui/States";
-import { DEFAULT_PLUGIN_LOGO, pluginLogo } from "./pluginLogos";
+import { pluginLogo } from "./pluginLogos";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { portalAgentFor, portalPresets } from "@/lib/portals/portalAgents";
 
@@ -47,29 +47,14 @@ export function ProjectAvatar({ name, baseUrl = "", className = "size-11", style
 
 /**
  * The one icon used for a plugin everywhere: its portal agent's avatar
- * (AILA, KAIRO, VOYA …) when the plugin belongs to a known agent, with the
- * plugin's own logo as a small badge when it has one. Plugins with no agent
- * show their logo (or the placeholder).
+ * (AILA, KAIRO, VOYA …) when the plugin belongs to a known agent, so every
+ * agent plugin looks the same. Plugins with no agent show their logo (or the
+ * placeholder).
  */
 export function PluginIcon({ project, size = 40 }) {
   const agent = portalAgentFor(project);
-  const logo = pluginLogo({ name: project.name, baseUrl: project.baseUrl });
   if (!agent) return <ProjectAvatar name={project.name} baseUrl={project.baseUrl} className="" style={{ width: size, height: size }} />;
-  const badge = Math.max(16, Math.round(size * 0.45));
-  return (
-    <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
-      <AgentAvatar agent={agent} size={size} title={`${agent.persona} · ${agent.role}`} />
-      {logo !== DEFAULT_PLUGIN_LOGO && (
-        // eslint-disable-next-line @next/next/no-img-element -- small static logo
-        <img
-          src={logo}
-          alt=""
-          className="absolute -bottom-1 -right-1 rounded-md object-cover ring-2 ring-surface"
-          style={{ width: badge, height: badge }}
-        />
-      )}
-    </span>
-  );
+  return <AgentAvatar agent={agent} size={size} title={`${agent.persona} · ${agent.role}`} />;
 }
 
 export const counts = (p) => {
