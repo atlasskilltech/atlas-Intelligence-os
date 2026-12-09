@@ -21,26 +21,47 @@ const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const paras = (s) =>
+const paras = (s, style = "margin:0 0 12px;font-size:14px;line-height:1.6;color:#1f2937") =>
   esc(s)
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 12px">${p.replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<p style="${style}">${p.replace(/\n/g, "<br>")}</p>`)
     .join("");
 // Subject lines must be one line (no header injection).
 const oneLine = (s, n) => String(s ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, n);
 
+/* ATLAS email theme (green header, school badges). */
+const FONT = "Arial,Helvetica,sans-serif";
+const GREEN = "#15803d";
+const GREEN_DARK = "#0f6b3a";
+const SCHOOLS = [
+  { label: "ISDI", bg: "#e5267d" },
+  { label: "ISME", bg: "#1e9ad6" },
+  { label: "uGDX", bg: "#e31e3c" },
+  { label: "LAW", bg: "#c9562a" },
+];
+const H2 = `margin:0 0 10px;font-family:${FONT};font-size:18px;font-weight:bold;color:#111827`;
+const H3 = `margin:20px 0 8px;padding-left:10px;border-left:3px solid ${GREEN};font-family:${FONT};font-size:15px;font-weight:bold;color:${GREEN_DARK}`;
+
+const badges = () =>
+  SCHOOLS.map(
+    (b) =>
+      `<td style="padding-left:4px"><span style="display:inline-block;background:${b.bg};color:#ffffff;font-family:${FONT};font-size:10px;font-weight:bold;letter-spacing:.3px;padding:3px 6px;border-radius:3px">${b.label}</span></td>`,
+  ).join("");
+
 /** Report → { html, text } for the email body. */
 export function renderReport(report) {
-  const td = "border:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:top;font-size:13px";
+  const td = `border-bottom:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top;font-family:${FONT};font-size:13px;color:#1f2937`;
+  const th = `padding:8px 10px;text-align:left;font-family:${FONT};font-size:12px;font-weight:bold;color:#ffffff;background:${GREEN}`;
   const html = [
-    `<h2 style="margin:24px 0 8px;font-size:18px">${esc(report.title)}</h2>`,
+    `<div style="margin:24px 0 0;padding-top:20px;border-top:1px solid #e5e7eb"></div>`,
+    `<h2 style="${H2}">${esc(report.title)}</h2>`,
     paras(report.summary),
-    ...(report.sections || []).map((s) => `<h3 style="margin:16px 0 6px;font-size:15px">${esc(s.heading)}</h3>${paras(s.body)}`),
+    ...(report.sections || []).map((s) => `<h3 style="${H3}">${esc(s.heading)}</h3>${paras(s.body)}`),
     ...(report.tables || []).map(
       (t) =>
-        `${t.title ? `<h3 style="margin:16px 0 6px;font-size:15px">${esc(t.title)}</h3>` : ""}` +
-        `<table style="border-collapse:collapse;margin:0 0 12px"><thead><tr>${t.columns.map((c) => `<th style="${td};background:#f3f4f6">${esc(c)}</th>`).join("")}</tr></thead>` +
-        `<tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`,
+        `${t.title ? `<h3 style="${H3}">${esc(t.title)}</h3>` : ""}` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin:0 0 12px;border:1px solid #e5e7eb"><thead><tr>${t.columns.map((c) => `<th style="${th}">${esc(c)}</th>`).join("")}</tr></thead>` +
+        `<tbody>${t.rows.map((r, i) => `<tr style="background:${i % 2 ? "#f9fafb" : "#ffffff"}">${r.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`,
     ),
   ].join("");
   const text = [
@@ -56,13 +77,33 @@ export function renderReport(report) {
 export function buildEmail({ subject, message, report, agentName }) {
   const rendered = report ? renderReport(report) : null;
   const footer = `Sent by your IntelligenceOS agent "${agentName || "Agent"}".`;
+  const finalSubject = oneLine(subject, 200) || `Update from ${oneLine(agentName, 100) || "your agent"}`;
   const html =
-    `<div style="font-family:Arial,Helvetica,sans-serif;color:#111827;line-height:1.5;max-width:900px">` +
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
+    `<body style="margin:0;padding:0;background:#f3f4f6">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb">` +
+    // Header
+    `<tr><td style="background:${GREEN};background-image:linear-gradient(135deg,${GREEN_DARK},#22a55a);padding:20px 24px 22px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>` +
+    `<td style="font-family:${FONT};font-size:15px;color:#ffffff"><b>ATLAS</b> SKILLTECH UNIVERSITY</td>` +
+    `<td align="right"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${badges()}</tr></table></td>` +
+    `</tr></table>` +
+    `<div style="margin:14px 0 0"><span style="display:inline-block;background:rgba(255,255,255,.2);color:#ffffff;font-family:${FONT};font-size:10px;font-weight:bold;letter-spacing:.6px;padding:4px 10px;border-radius:999px">INTELLIGENCEOS &middot; ${esc(oneLine(agentName, 60).toUpperCase() || "AGENT")}</span></div>` +
+    `<div style="margin:10px 0 0;font-family:${FONT};font-size:22px;font-weight:bold;line-height:1.3;color:#ffffff">${esc(finalSubject)}</div>` +
+    `</td></tr>` +
+    // Body
+    `<tr><td style="padding:24px;font-family:${FONT}">` +
     paras(message) +
     (rendered ? rendered.html : "") +
-    `<p style="margin:24px 0 0;color:#6b7280;font-size:12px">${esc(footer)}</p></div>`;
+    `</td></tr>` +
+    // Footer
+    `<tr><td style="padding:14px 24px;border-top:1px solid #e5e7eb;background:#f9fafb;font-family:${FONT};font-size:11px;line-height:1.5;color:#6b7280">` +
+    `${esc(footer)}<br>This is an automated message from ATLAS SkillTech University &middot; ATLAS IntelligenceOS. Please do not reply to this email.` +
+    `</td></tr>` +
+    `</table></td></tr></table></body></html>`;
   const text = [message, rendered ? `\n${rendered.text}` : "", `\n—\n${footer}`].join("\n");
-  return { subject: oneLine(subject, 200) || `Update from ${oneLine(agentName, 100) || "your agent"}`, html, text };
+  return { subject: finalSubject, html, text };
 }
 
 /** Sends one email with the configured provider. `from` = { email, name }. Throws a readable error. */
