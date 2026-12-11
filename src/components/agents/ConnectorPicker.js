@@ -25,9 +25,8 @@ function storeSelected(ids) {
 
 /**
  * "Plugins" button for the prompt box: pick which connected ATLAS apps to chat
- * with or build an agent from. Nothing selected = all connected ones. The
- * dropdown looks like Claude's repository picker: search, your picks on top
- * (✓, × to remove), then the rest.
+ * with or build an agent from. The dropdown looks like Claude's repository
+ * picker: search, your picks on top (✓, × to remove), then the rest.
  * Controlled: `value` = selected project ids, `onChange(ids)`.
  */
 export default function ConnectorPicker({ value = [], onChange, disabled = false, remember = true, placement = "up" }) {
@@ -89,15 +88,13 @@ export default function ConnectorPicker({ value = [], onChange, disabled = false
   const selected = remember ? value.filter((id) => byId.has(id)) : value;
   const nameOf = (id) => byId.get(id)?.name || (projects ? `${id} (not connected)` : id);
 
-  // Picker rows: "All connected", then your picks (✓, removable), a divider, then the rest.
+  // Picker rows: your picks (✓, removable), a divider, then the rest. The user adds
+  // exactly the plugins they want; there is no "All connected" row.
   const q = query.trim().toLowerCase();
   const hit = (p) => !q || p.name.toLowerCase().includes(q);
   const picked = (projects || []).filter((p) => value.includes(p.id) && hit(p));
   const others = (projects || []).filter((p) => !value.includes(p.id) && hit(p));
   const rows = [
-    ...(!q || "all connected".includes(q)
-      ? [{ key: "all", label: "All connected", checked: selected.length === 0, pick: () => set([]), hint: projects ? `${projects.length}` : "" }]
-      : []),
     ...picked.map((p) => ({
       key: p.id,
       id: p.id,
@@ -114,7 +111,7 @@ export default function ConnectorPicker({ value = [], onChange, disabled = false
       logo: pluginLogo(p),
       hint: p.delegated ? "as you" : "",
       checked: false,
-      divider: i === 0,
+      divider: i === 0 && picked.length > 0,
       pick: () => toggle(p.id),
     })),
   ];
@@ -130,7 +127,7 @@ export default function ConnectorPicker({ value = [], onChange, disabled = false
         className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-brand-500/50 hover:text-brand-700 disabled:opacity-50"
       >
         <Icon name="plug" className="size-3.5" />
-        {selected.length ? "Plugins" : "All plugins"}
+        {selected.length ? "Plugins" : "Add plugins"}
       </button>
       {selected.map((id) => (
         <span key={id} className="inline-flex max-w-[200px] items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700">
