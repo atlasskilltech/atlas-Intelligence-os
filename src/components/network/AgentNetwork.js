@@ -264,7 +264,9 @@ function Drawer({ agent, now, onClose }) {
           <div className="space-y-5 p-5 text-sm">
             {state === "unreachable" && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">
-                The last check could not reach {agent.portal}{agent.pull?.error ? ` (${agent.pull.error})` : ""}. NEXUS tries again every minute.
+                {/^HTTP 4\d\d/.test(agent.pull?.error || "")
+                  ? `${agent.portal} answered but refused the last activity check (${agent.pull.error}). The plugin can still be connected: this check reads ${agent.persona}'s activity, which needs its own permission. NEXUS tries again every minute.`
+                  : `The last check could not reach ${agent.portal}${agent.pull?.error ? ` (${agent.pull.error})` : ""}. NEXUS tries again every minute.`}
               </p>
             )}
             {!isNexus && agent.activityScope === "own" && (
