@@ -46,28 +46,49 @@ const usable = (p) => p && p.enabled && p.status === "connected";
  */
 export const activityScope = (v) => (v === "own" || v === "org" ? v : null);
 
-/** GET `<agent>_activity` with the project key. Never throws; returns a pull record. */
-export async function fetchActivity(project, action, { since = null, now = Date.now() } = {}) {
+/** The portal's own reason from an error body (`{ error: "…" }` or `{ error: { message } }`), or "". */
+const errorText = (data) => (typeof data?.error === "string" ? data.error : typeof data?.error?.message === "string" ? data.error.message : "");
+
+/**
+ * GET `<agent>_activity` with the project key. Never throws; returns a pull record.
+ * With "super memory runs as" set, the pull first names that person; if the
+ * portal refuses them (403 — e.g. HRMS has no active account with that e-mail),
+ * it retries once with the key alone, which portals with an org view (HRMS
+ * mira_activity) answer for the whole organisation. Only when both are refused
+ * is the pull an error — and the error carries the portal's own reason.
+ */
+export async function fetchActivity(project, action, { since = null, now = Date.now(), fetch: doFetch = safeFetch } = {}) {
   const at = new Date(now).toISOString();
   try {
     const url = new URL(project.baseUrl + action.path);
     url.searchParams.set("limit", "50");
     if (since) url.searchParams.set("since", since);
-    const res = await safeFetch(url, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${projectKey(project)}`,
-        Accept: "application/json",
-        "User-Agent": USER_AGENT,
-        "X-IntelligenceOS-Purpose": "agent-network",
-        ...(project.superMemoryRunAs ? { [USER_HEADER]: project.superMemoryRunAs } : {}),
-      },
-      timeoutMs: PULL_TIMEOUT_MS,
-      maxBytes: PULL_MAX_BYTES,
-    });
-    const data = parseBody(res);
+    const get = async (runAs) => {
+      const res = await doFetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${projectKey(project)}`,
+          Accept: "application/json",
+          "User-Agent": USER_AGENT,
+          "X-IntelligenceOS-Purpose": "agent-network",
+          ...(runAs ? { [USER_HEADER]: runAs } : {}),
+        },
+        timeoutMs: PULL_TIMEOUT_MS,
+        maxBytes: PULL_MAX_BYTES,
+      });
+      return { res, data: parseBody(res) };
+    };
+    const runAs = project.superMemoryRunAs || null;
+    let { res, data } = await get(runAs);
+    if (res.status === 403 && runAs) {
+      const firstWhy = errorText(data);
+      const retry = await get(null);
+      if (retry.res.status >= 200 && retry.res.status < 300) ({ res, data } = retry);
+      else if (firstWhy) data = { error: `${firstWhy} (with the key alone: HTTP ${retry.res.status}${errorText(retry.data) ? ` — ${errorText(retry.data)}` : ""})` };
+    }
     if (res.status < 200 || res.status >= 300 || !data || typeof data !== "object") {
-      return { at, error: `HTTP ${res.status}` };
+      const why = errorText(data);
+      return { at, error: clean(`HTTP ${res.status}${why ? `: ${why}` : ""}`).slice(0, 300) };
     }
     const baseUrl = project.baseUrl;
     return {
