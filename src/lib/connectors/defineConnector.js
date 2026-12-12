@@ -13,6 +13,7 @@ import { CONNECTORS as CATALOG } from "../catalog/toolCatalog.js";
  *       execute: async (args, ctx) => data,   // returns data for the model (treated as untrusted)
  *       isReady: async () => true,            // optional: false → "not connected yet", the step is skipped
  *       describe: async () => "extra text",   // optional: appended to the tool description at run time
+ *       describeMax: 6000,                    // optional: most characters of describe() kept (default 6000)
  *     },
  *   },
  *   status: async () => ({ ready, message }), // optional: shown on the Connectors page

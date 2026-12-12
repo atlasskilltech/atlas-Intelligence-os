@@ -71,7 +71,7 @@ export async function resolveTools(toolIds, executors = EXECUTORS, ctx = {}) {
     try {
       if (ex.isReady && !(await ex.isReady(ctx))) continue;
       ready.add(id);
-      if (ex.describe) extra[id] = String((await ex.describe(ctx)) || "").slice(0, 6000);
+      if (ex.describe) extra[id] = String((await ex.describe(ctx)) || "").slice(0, ex.describeMax || 6000);
     } catch (err) {
       console.error(`[tools] readiness check failed for ${id}:`, err?.message);
     }

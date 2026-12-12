@@ -40,6 +40,19 @@ const origin = (u) => {
 const usable = (p) => p && p.enabled && p.status === "connected";
 
 /**
+ * Which of several projects that map to one portal agent the Network uses
+ * (pure; higher wins, ties keep the first): usable first, then the one whose
+ * manifest actually lists the agent's activity action, then the one connected
+ * explicitly for this agent. Stops an older / duplicate connection (another
+ * URL, an old key) from hiding the working plugin and showing "unreachable".
+ */
+export function pickScore(p, agent) {
+  if (!p) return -1;
+  const lists = (p.manifest?.actions || []).some((x) => x?.id === agent?.activityAction);
+  return (usable(p) ? 4 : 0) + (lists ? 2 : 0) + (agent && p.portalAgentId === agent.id ? 1 : 0);
+}
+
+/**
  * Whose activity a portal answered with: "org" (everyone's) or "own" (only the
  * person named in X-IntelligenceOS-User, because that account cannot see the
  * whole portal). Anything else → null (the portal does not say).
@@ -48,6 +61,20 @@ export const activityScope = (v) => (v === "own" || v === "org" ? v : null);
 
 /** The portal's own reason from an error body (`{ error: "…" }` or `{ error: { message } }`), or "". */
 const errorText = (data) => (typeof data?.error === "string" ? data.error : typeof data?.error?.message === "string" ? data.error.message : "");
+
+/**
+ * Why a pull was refused, in words: the portal's own `{ error }` when it sent
+ * one; otherwise who answered (host + Server header) and the start of the
+ * reply, so a 403 from a proxy / firewall in front of the portal is told apart
+ * from one the portal itself sent.
+ */
+function refusal(res, data, url) {
+  const why = errorText(data);
+  if (why) return `HTTP ${res.status}: ${why}`;
+  const server = String(res.headers?.server || "").slice(0, 40);
+  const text = typeof data === "string" ? data.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  return `HTTP ${res.status} from ${url.host}${server ? ` (${server})` : ""}${text ? `: ${text}` : " with no reason — not the portal's own answer; check the web server / firewall in front of it"}`;
+}
 
 /**
  * GET `<agent>_activity` with the project key. Never throws; returns a pull record.
@@ -81,15 +108,13 @@ export async function fetchActivity(project, action, { since = null, now = Date.
     const runAs = project.superMemoryRunAs || null;
     let { res, data } = await get(runAs);
     if (res.status === 403 && runAs) {
-      const firstWhy = errorText(data);
+      const first = refusal(res, data, url);
       const retry = await get(null);
       if (retry.res.status >= 200 && retry.res.status < 300) ({ res, data } = retry);
-      else if (firstWhy) data = { error: `${firstWhy} (with the key alone: HTTP ${retry.res.status}${errorText(retry.data) ? ` — ${errorText(retry.data)}` : ""})` };
+      else return { at, error: clean(`${first} (with the key alone: ${refusal(retry.res, retry.data, url)})`).slice(0, 300) };
     }
-    if (res.status < 200 || res.status >= 300 || !data || typeof data !== "object") {
-      const why = errorText(data);
-      return { at, error: clean(`HTTP ${res.status}${why ? `: ${why}` : ""}`).slice(0, 300) };
-    }
+    if (res.status < 200 || res.status >= 300) return { at, error: clean(refusal(res, data, url)).slice(0, 300) };
+    if (!data || typeof data !== "object") return { at, error: clean(`HTTP ${res.status} from ${url.host}: the answer was not JSON`).slice(0, 300) };
     const baseUrl = project.baseUrl;
     return {
       at,
@@ -226,7 +251,7 @@ export async function buildNetwork({ actor }, deps = {}) {
     const a = portalAgentFor(p);
     if (!a) continue;
     const cur = byAgent.get(a.id);
-    if (!cur || (!usable(cur) && usable(p))) byAgent.set(a.id, p);
+    if (!cur || pickScore(p, a) > pickScore(cur, a)) byAgent.set(a.id, p);
   }
 
   const pulls = [];

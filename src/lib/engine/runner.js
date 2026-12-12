@@ -186,7 +186,9 @@ async function loop(runId, deps) {
   if (run.ownerEmail === undefined) run.ownerEmail = await emailForActorId(run.ownerId); // runs created before v1.1
   run.output.links ??= [];
   const projectIds = config.connectors?.projects?.length ? config.connectors.projects : null; // agent locked to chosen connectors
-  const resolved = await resolveTools(config.tools, deps.executors, { ownerEmail: run.ownerEmail, projectIds });
+  // The plan's own text, so the projects its steps name are listed first and in full.
+  const planText = [config.instructions, ...(config.steps || []).flatMap((s) => [s.title, s.details, s.successCriteria])].filter(Boolean).join("\n");
+  const resolved = await resolveTools(config.tools, deps.executors, { ownerEmail: run.ownerEmail, projectIds, planText });
   const executable = (id) => resolved.ready.has(id);
   const actionTools = toolDefinitions(config.tools, deps.executors, resolved);
   const planTool = planToolDefinition(config.steps);
