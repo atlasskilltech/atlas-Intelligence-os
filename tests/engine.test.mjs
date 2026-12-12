@@ -293,3 +293,19 @@ test("events feed the execution log", async () => {
   const stats = await runs.runStats(actor);
   assert.ok(stats.today >= 5);
 });
+
+test("update_plan: the model's own status words are mapped, in-progress entries dropped", () => {
+  const out = engine.normaliseProgress([
+    { id: "s1", status: "Completed" },
+    { id: "s2", status: "in_progress" },
+    { id: "s3", status: "error", note: "x" },
+    { id: "s4", status: "skip" },
+    { id: "s5", status: "weird" },
+  ]);
+  assert.deepEqual(out, [
+    { id: "s1", status: "done" },
+    { id: "s3", status: "failed", note: "x" },
+    { id: "s4", status: "skipped" },
+    { id: "s5", status: "weird" },
+  ]);
+});

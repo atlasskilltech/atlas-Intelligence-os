@@ -151,6 +151,19 @@ export function parseManifest(doc) {
  * Checks and converts the agent's params for one action. Pure.
  * Returns { path: {..}, query: {..}, body: {..} } or throws Error with a plain message.
  */
+/**
+ * A date param documented as YYYY-MM-DD: keep the date of an ISO timestamp
+ * ("2026-12-12T10:00:00Z" → "2026-12-12") and lower-case today / yesterday.
+ * Anything else is passed through for the portal to judge. Pure.
+ */
+export function normaliseDate(v) {
+  const t = String(v).trim();
+  const iso = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}/.exec(t);
+  if (iso) return iso[1];
+  if (/^(today|yesterday)$/i.test(t)) return t.toLowerCase();
+  return t;
+}
+
 export function checkParams(action, params) {
   if (params == null) params = {};
   if (typeof params !== "object" || Array.isArray(params)) throw new Error("params must be an object.");
@@ -182,7 +195,13 @@ export function checkParams(action, params) {
       if (v.length > 2000) throw new Error(`"${p.name}" is too long.`);
       if (p.in === "path" && (v === "." || v === "..")) throw new Error(`Invalid value for "${p.name}".`);
     }
-    if (p.enum && !p.enum.includes(String(v))) throw new Error(`"${p.name}" must be one of: ${p.enum.join(", ")}.`);
+    if (typeof v === "string" && /YYYY-MM-DD/.test(p.description || "")) v = normaliseDate(v);
+    if (p.enum && !p.enum.includes(String(v))) {
+      // Models often send "Down" or " down ": accept a case / space variant of an allowed value.
+      const hit = p.enum.find((e) => e.toLowerCase() === String(v).trim().toLowerCase());
+      if (hit === undefined) throw new Error(`"${p.name}" must be one of: ${p.enum.join(", ")}.`);
+      v = hit;
+    }
     out[p.in][p.name] = v;
   }
   return out;

@@ -4,7 +4,7 @@ import { redact } from "../../security/redact.js";
 import { defineConnector } from "../defineConnector.js";
 import { parseBody } from "../http/parseBody.js";
 import { safeFetch } from "../http/safeFetch.js";
-import { portalAgentTag } from "../../portals/portalAgents.js";
+import { portalAgentByAction, portalAgentFor, portalAgentTag } from "../../portals/portalAgents.js";
 import { resolveTimeZone } from "../../assistant/greeting.js";
 import { checkParams } from "./manifest.js";
 import { USER_AGENT, USER_HEADER, fetchManifest, getProject, listProjects, markProjectError, projectKey } from "./projectRepo.js";
@@ -111,6 +111,21 @@ export function extractLinks(data, project) {
  * `timeZone` is the acting person's IANA zone (sent as X-IntelligenceOS-Timezone; IST when unknown).
  * Returns { status, data, truncated, durationMs, links, project }; throws Error with a plain message.
  */
+/**
+ * " nova_brain is NOVA's (ATLAS Dashboard); ATLAS Web Insight's agent is IRIS:
+ * use iris_brain." when the model used another portal agent's branded action
+ * on this project, else "". Pure.
+ */
+export function wrongAgentHint(actionId, project, allowedActions = []) {
+  const other = portalAgentByAction(actionId);
+  const mine = portalAgentFor(project);
+  if (!other || !mine || other.id === mine.id) return "";
+  const kind = ["ask", "brain", "memory", "activity"].find((k) => other[`${k}Action`] === actionId);
+  const want = kind && mine[`${kind}Action`];
+  const ok = want && allowedActions.some((a) => a.id === want);
+  return ` ${actionId} is ${other.persona}'s (${other.portal}); ${project.name}'s agent is ${mine.persona}${ok ? `: use ${want}` : ""}.`;
+}
+
 export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false }) {
   let p;
   try {
@@ -130,7 +145,7 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   const action = allowed.actions.find((a) => a.id === actionId);
   if (!action) {
     const who = allowed.source === "user" ? ` for ${email}` : "";
-    throw new Error(`"${actionId}" is not allowed in ${p.name}${who}. Allowed: ${allowed.actions.map((a) => a.id).join(", ") || "none"}.`);
+    throw new Error(`"${actionId}" is not allowed in ${p.name}${who}.${wrongAgentHint(actionId, p, allowed.actions)} Allowed: ${allowed.actions.map((a) => a.id).join(", ") || "none"}.`);
   }
   if (tool === "read" && action.risk !== "read") throw new Error(`"${actionId}" changes data. Use atlas_project.write for it.`);
   if (tool === "write" && action.risk === "read") throw new Error(`"${actionId}" only reads data. Use atlas_project.read for it.`);

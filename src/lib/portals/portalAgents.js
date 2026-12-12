@@ -292,6 +292,9 @@ export function portalPresets() {
   }));
 }
 
+/** The portal agent whose branded action this is (ask_/brain/memory/activity), or null. */
+export const portalAgentByAction = (actionId) => BY_ACTION.get(actionId) || null;
+
 export const getPortalAgent = (id) => PORTAL_AGENTS.find((p) => p.id === id) || null;
 
 /**

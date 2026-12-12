@@ -401,8 +401,31 @@ async function handleToolCall(run, call, deps, reasonText, executable = (id) => 
   return false;
 }
 
+const PROGRESS_ALIASES = {
+  done: "done", complete: "done", completed: "done", success: "done", succeeded: "done", ok: "done", finished: "done",
+  skipped: "skipped", skip: "skipped", "not needed": "skipped", not_needed: "skipped",
+  failed: "failed", fail: "failed", error: "failed", errored: "failed", blocked: "failed",
+};
+const NOT_PROGRESS = new Set(["pending", "in_progress", "in progress", "running", "started", "todo", "not_started", "waiting"]);
+
+/**
+ * update_plan entries with the model's own words mapped to done / skipped /
+ * failed; "in progress"-style entries are dropped (only finished steps are
+ * recorded). Unknown words are kept so the validator still reports them. Pure.
+ */
+export function normaliseProgress(steps) {
+  const out = [];
+  for (const u of steps) {
+    const w = typeof u?.status === "string" ? u.status.trim().toLowerCase() : u?.status;
+    if (typeof w === "string" && NOT_PROGRESS.has(w)) continue;
+    out.push(typeof w === "string" && PROGRESS_ALIASES[w] ? { ...u, status: PROGRESS_ALIASES[w] } : u);
+  }
+  return out;
+}
+
 /** update_plan: log step progress for the run page. Never pauses, never counts as an action. */
 async function recordProgress(run, call) {
+  if (call.arguments && Array.isArray(call.arguments.steps)) call.arguments = { ...call.arguments, steps: normaliseProgress(call.arguments.steps) };
   const problems = call.arguments == null ? ["the arguments were not valid JSON"] : validateArgs(planToolDefinition(run.config.steps).parameters, call.arguments);
   if (problems.length) {
     pushToolResult(run, call.id, { ok: false, error: `Invalid progress update: ${problems.join("; ")}.` });

@@ -243,3 +243,24 @@ test("disable and delete", async () => {
   await repo.deleteProject(admin, "atlas_crm");
   assert.equal((await repo.listProjects()).length, 0);
 });
+
+test("checkParams: enum is case / space tolerant, YYYY-MM-DD dates keep the date of a timestamp", () => {
+  const action = {
+    id: "list_server_assets",
+    params: [
+      { name: "state", in: "query", type: "string", enum: ["up", "down", "degraded", "unknown"], description: "" },
+      { name: "to", in: "query", type: "string", description: "End date, YYYY-MM-DD. Default: today." },
+    ],
+  };
+  assert.deepEqual(manifest.checkParams(action, { state: " Down ", to: "2026-12-12T10:30:00Z" }).query, { state: "down", to: "2026-12-12" });
+  assert.equal(manifest.checkParams(action, { to: "Today" }).query.to, "today");
+  assert.throws(() => manifest.checkParams(action, { state: "offline" }), /must be one of: up, down, degraded, unknown/);
+});
+
+test("wrong portal agent's action → the error names the right one", () => {
+  const p = { id: "wi", name: "ATLAS Web Insight", portalAgentId: "web_insight" };
+  const hint = conn.wrongAgentHint("nova_brain", p, [{ id: "iris_brain" }]);
+  assert.match(hint, /nova_brain is NOVA's \(ATLAS Dashboard\); ATLAS Web Insight's agent is IRIS: use iris_brain\./);
+  assert.equal(conn.wrongAgentHint("iris_brain", p, []), "");
+  assert.equal(conn.wrongAgentHint("list_tasks", p, []), "");
+});
