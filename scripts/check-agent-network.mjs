@@ -28,7 +28,7 @@ const only = args.flatMap((a, i) => (a === "--agent" && args[i + 1] ? [args[i + 
 
 const { listProjects, fetchManifest, projectKey } = await import("../src/lib/connectors/projects/projectRepo.js");
 const { PORTAL_AGENTS, portalAgentFor } = await import("../src/lib/portals/portalAgents.js");
-const { fetchActivity } = await import("../src/lib/activity/agentNetwork.js");
+const { fetchActivity, pickScore } = await import("../src/lib/activity/agentNetwork.js");
 const { diagnoseAgent, exitCode } = await import("../src/lib/activity/networkDiagnose.js");
 
 const projects = await listProjects();
@@ -38,7 +38,7 @@ for (const p of projects) {
   const a = portalAgentFor(p);
   if (!a) continue;
   const cur = byAgent.get(a.id);
-  if (!cur || (!usable(cur) && usable(p))) byAgent.set(a.id, p);
+  if (!cur || pickScore(p, a) > pickScore(cur, a)) byAgent.set(a.id, p);
 }
 
 const agents = PORTAL_AGENTS.filter((a) => !only.length || only.includes(a.persona));
