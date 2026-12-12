@@ -72,6 +72,27 @@ test("pull: a 403 that is not the portal's JSON names who answered", async () =>
   assert.match(r2.error, /^HTTP 403 from hr\.example\.test with no reason/);
 });
 
+test("pull: a key that acts as the signed-in user, no runs-as → retries as the viewer", async () => {
+  const s = stub([json(403, { error: "This connection acts as the signed-in user, but no user was supplied." }), json(200, { ...OK, scope: "own" })]);
+  const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
+  assert.deepEqual(s.seen, [null, "viewer@example.test"]);
+  assert.equal(r.error, undefined);
+  assert.equal(r.scope, "own");
+});
+
+test("pull: viewer also refused → both reasons kept", async () => {
+  const s = stub([json(403, { error: "no user was supplied" }), json(403, { error: "not an active user" })]);
+  const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
+  assert.equal(r.error, "HTTP 403: no user was supplied (as viewer@example.test: HTTP 403: not an active user)");
+});
+
+test("pull: runs-as and key alone refused → tries the viewer last", async () => {
+  const s = stub([json(403, { error: "unknown" }), json(403, { error: "no user" }), json(200, OK)]);
+  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
+  assert.deepEqual(s.seen, ["x@y.z", null, "viewer@example.test"]);
+  assert.equal(r.error, undefined);
+});
+
 test("network pick: the project that lists the activity action beats an older duplicate", () => {
   const agent = { id: "hrms", activityAction: "mira_activity" };
   const old = { enabled: true, status: "connected", manifest: { actions: [{ id: "ask_mira" }] } };

@@ -89,7 +89,7 @@ function refusal(res, data, url) {
  * mira_activity) answer for the whole organisation. Only when both are refused
  * is the pull an error — and the error carries the portal's own reason.
  */
-export async function fetchActivity(project, action, { since = null, now = Date.now(), fetch: doFetch = safeFetch } = {}) {
+export async function fetchActivity(project, action, { since = null, now = Date.now(), fetch: doFetch = safeFetch, viewerEmail = null } = {}) {
   const at = new Date(now).toISOString();
   try {
     const url = new URL(project.baseUrl + action.path);
@@ -111,12 +111,25 @@ export async function fetchActivity(project, action, { since = null, now = Date.
       return { res, data: parseBody(res) };
     };
     const runAs = project.superMemoryRunAs || null;
+    const viewer = typeof viewerEmail === "string" && viewerEmail.includes("@") ? viewerEmail : null;
+    const okRes = (r) => r.res.status >= 200 && r.res.status < 300;
     let { res, data } = await get(runAs);
     if (res.status === 403 && runAs) {
       const first = refusal(res, data, url);
       const retry = await get(null);
-      if (retry.res.status >= 200 && retry.res.status < 300) ({ res, data } = retry);
+      const asViewer = !okRes(retry) && viewer && viewer.toLowerCase() !== runAs.toLowerCase() ? await get(viewer) : null;
+      if (okRes(retry)) ({ res, data } = retry);
+      else if (asViewer && okRes(asViewer)) ({ res, data } = asViewer);
       else return { at, error: clean(`${first} (with the key alone: ${refusal(retry.res, retry.data, url)})`).slice(0, 300) };
+    } else if ((res.status === 403 || res.status === 400) && !runAs && viewer) {
+      // A key that "acts as the signed-in user" (e.g. Web Insight) refuses a
+      // call that names nobody. With no "super memory runs as" set, ask as the
+      // person looking at the Network: the portal answers with what they may
+      // see (scope "own" when that is not the whole organisation).
+      const first = refusal(res, data, url);
+      const retry = await get(viewer);
+      if (okRes(retry)) ({ res, data } = retry);
+      else return { at, error: clean(`${first} (as ${viewer}: ${refusal(retry.res, retry.data, url)})`).slice(0, 300) };
     }
     if (res.status < 200 || res.status >= 300) return { at, error: clean(refusal(res, data, url)).slice(0, 300) };
     if (!data || typeof data !== "object") return { at, error: clean(`HTTP ${res.status} from ${url.host}: the answer was not JSON`).slice(0, 300) };
@@ -145,7 +158,7 @@ async function pullOnce(project, action, entry, deps) {
   const since = entry?.activity?.[0]?.at || null;
   const p = (async () => {
     try {
-      const r = await (deps.fetchActivity || fetchActivity)(project, action, { since, now: deps.now() });
+      const r = await (deps.fetchActivity || fetchActivity)(project, action, { since, now: deps.now(), viewerEmail: deps.viewerEmail || null });
       await (deps.storePull || storePull)(project.id, r);
     } catch (err) {
       console.error("[network] pull failed:", err?.message);
@@ -250,7 +263,7 @@ export function buildFeed(nodes) {
  * readSuperMemory, listRuns, fetchActivity, storePull, now, budgetMs }.
  */
 export async function buildNetwork({ actor }, deps = {}) {
-  const d = { now: Date.now, ...deps };
+  const d = { now: Date.now, viewerEmail: actor?.email || null, ...deps };
   const list = await (d.listProjects || listProjects)();
   let mirrors = await (d.readMirrors || readMirrors)();
 
