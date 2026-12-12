@@ -191,24 +191,63 @@ const paramText = (a) =>
         .join("; ")}]`
     : "";
 
+/** How much project text one agent-run tool description may carry (the run's tool list). */
+export const RUN_DESCRIBE_BUDGET = 16_000;
+
+/** True when the plan text names this project (its id, or one of its action ids) — pure. */
+export function planMentions(planText, p, actions = []) {
+  const t = String(planText || "");
+  if (!t) return false;
+  if (t.includes(p.id)) return true;
+  return actions.some((a) => a?.id && a.id.length >= 6 && t.includes(a.id));
+}
+
 /**
  * Connected projects and their actions of one kind ("read" or "write"), for tool
  * descriptions and the planner. With `userEmail`, delegated projects list only
  * what that user may do.
+ *
+ * `budget` (characters; default: no limit) keeps the text within a tool
+ * description without silently dropping projects: projects the agent's plan
+ * names (`planText`) come first and in full, the others follow in full while
+ * they fit, then as action ids only, and any that still do not fit are named
+ * at the end. (Cutting the text at a fixed length used to hide every project
+ * after the first big one — e.g. Web Insight behind Admissions + HRMS.)
  */
-export async function describeProjects(kind, { userEmail = null, onlyIds = null } = {}) {
-  const lines = [];
+export async function describeProjects(kind, { userEmail = null, onlyIds = null, planText = "", budget = Infinity } = {}) {
   const only = Array.isArray(onlyIds) && onlyIds.length ? new Set(onlyIds) : null;
+  const blocks = [];
   for (const p of await listProjects()) {
     if (!usable(p)) continue;
     if (only && !only.has(p.id)) continue;
     const { actions } = await actionsFor(p, userEmail);
     const acts = actions.filter(ofKind(kind));
     if (!acts.length) continue;
-    lines.push(`Project "${p.id}" — ${p.name}${portalAgentTag({ name: p.name, baseUrl: p.baseUrl, portalAgentId: p.portalAgentId, actions })}`);
-    for (const a of acts) lines.push(`  - action "${a.id}": ${a.name}${a.description ? ` — ${a.description}` : ""}${paramText(a)}`);
+    const head = `Project "${p.id}" — ${p.name}${portalAgentTag({ name: p.name, baseUrl: p.baseUrl, portalAgentId: p.portalAgentId, actions })}`;
+    blocks.push({
+      id: p.id,
+      named: planMentions(planText, p, acts),
+      full: [head, ...acts.map((a) => `  - action "${a.id}": ${a.name}${a.description ? ` — ${a.description}` : ""}${paramText(a)}`)].join("\n"),
+      short: `${head}\n  - actions (details omitted to fit): ${acts.map((a) => `"${a.id}" (${a.name})`).join(", ")}`,
+    });
   }
-  return lines.length ? `Connected projects (* = required):\n${lines.join("\n")}` : "";
+  if (!blocks.length) return "";
+  const title = "Connected projects (* = required):";
+  const ordered = [...blocks.filter((b) => b.named), ...blocks.filter((b) => !b.named)];
+  const out = [];
+  const left = [];
+  let used = title.length + 200; // room for the closing note
+  for (const b of ordered) {
+    const text = used + b.full.length + 1 <= budget ? b.full : used + b.short.length + 1 <= budget ? b.short : null;
+    if (text == null) {
+      left.push(b.id);
+      continue;
+    }
+    out.push(text);
+    used += text.length + 1;
+  }
+  if (left.length) out.push(`Also connected (no room to list their actions here): ${left.map((id) => `"${id}"`).join(", ")}.`);
+  return `${title}\n${out.join("\n")}`;
 }
 
 async function hasActions(kind, userEmail, onlyIds = null) {
@@ -233,7 +272,9 @@ const tool = (kind) => ({
     },
   },
   isReady: (ctx) => hasActions(kind, ctx?.ownerEmail || null, ctx?.projectIds),
-  describe: (ctx) => describeProjects(kind, { userEmail: ctx?.ownerEmail || null, onlyIds: ctx?.projectIds }),
+  describe: (ctx) =>
+    describeProjects(kind, { userEmail: ctx?.ownerEmail || null, onlyIds: ctx?.projectIds, planText: ctx?.planText || "", budget: RUN_DESCRIBE_BUDGET }),
+  describeMax: RUN_DESCRIBE_BUDGET,
   async execute(args, ctx) {
     // An agent locked to chosen connectors may only call those projects.
     const locked = ctx?.run?.projectIds;
