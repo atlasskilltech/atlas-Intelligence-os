@@ -3,7 +3,7 @@ import { getSecretValues } from "../config/env.js";
 import { parseBody } from "../connectors/http/parseBody.js";
 import { safeFetch } from "../connectors/http/safeFetch.js";
 import { readMirrors, storePull } from "../connectors/projects/projectEvents.js";
-import { USER_AGENT, USER_HEADER, listProjects, projectKey } from "../connectors/projects/projectRepo.js";
+import { USER_AGENT, USER_HEADER, listProjects, projectKey, refreshManifest } from "../connectors/projects/projectRepo.js";
 import { readSuperMemory } from "../memory/superMemory.js";
 import { PORTAL_AGENTS, SUPER_AGENT, portalAgentFor } from "../portals/portalAgents.js";
 import { ACTIVE_STATUSES, listRuns } from "../runs/runRepo.js";
@@ -27,6 +27,11 @@ const PULL_MAX_BYTES = 600_000;
 const FEED_MAX = 30;
 const RECENT_MAX = 20;
 const inFlight = new Map(); // projectId → promise
+// A stored manifest without the agent's activity action is re-read from the
+// portal at most this often (the portal may have been updated since it was
+// connected), so the Network heals itself without an admin pressing re-sync.
+export const MANIFEST_RETRY_MS = 10 * 60_000;
+const manifestTried = new Map(); // projectId → last attempt (ms)
 
 const clean = (s) => redact(String(s ?? ""), getSecretValues());
 const ts = (v) => Date.parse(v || "") || 0;
@@ -211,6 +216,10 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
     projectName: project.name,
     portalUrl: origin(project.baseUrl),
     supportsActivity: ids.has(agent.activityAction),
+    // The portal offers its agent's other branded actions but this key's
+    // manifest has none of them: the key, not the portal, is what's missing.
+    agentActionsMissing: ![agent.askAction, agent.brainAction, agent.memoryAction, agent.activityAction].some((x) => ids.has(x)),
+    manifestSyncedAt: project.manifest?.fetchedAt || project.syncedAt || null,
     state,
     workingNow: (entry?.status?.workingNow?.length && state === "working" ? entry.status.workingNow : workingNow(ring, now)).slice(0, 5),
     waitingConfirmations: entry?.status?.waitingConfirmations || 0,
@@ -252,6 +261,25 @@ export async function buildNetwork({ actor }, deps = {}) {
     if (!a) continue;
     const cur = byAgent.get(a.id);
     if (!cur || pickScore(p, a) > pickScore(cur, a)) byAgent.set(a.id, p);
+  }
+
+  // Stale manifests: re-read once (throttled) when the activity action is missing.
+  const refresh = d.refreshManifest || (deps.listProjects ? null : refreshManifest);
+  if (refresh) {
+    const stale = [];
+    for (const a of PORTAL_AGENTS) {
+      const p = byAgent.get(a.id);
+      if (!usable(p) || (p.manifest?.actions || []).some((x) => x?.id === a.activityAction)) continue;
+      const last = manifestTried.get(p.id) || 0;
+      if (d.now() - last < MANIFEST_RETRY_MS) continue;
+      manifestTried.set(p.id, d.now());
+      stale.push(
+        Promise.resolve(refresh(p.id))
+          .then((np) => np && np.manifest && byAgent.set(a.id, np))
+          .catch(() => {}),
+      );
+    }
+    if (stale.length) await Promise.race([Promise.allSettled(stale), new Promise((r) => setTimeout(r, d.budgetMs ?? PULL_BUDGET_MS))]);
   }
 
   const pulls = [];

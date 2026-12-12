@@ -235,6 +235,24 @@ export async function syncProject(actor, id) {
   });
 }
 
+/**
+ * System re-read of what the key allows (no admin actor): used when the stored
+ * manifest is missing an action the portal has since started offering (e.g. a
+ * portal updated after it was connected). Only a successful read is stored; a
+ * failure leaves the project as it was, so a blip never breaks a connection.
+ * Returns the updated project, or null when the manifest could not be read.
+ */
+export async function refreshManifest(id) {
+  const p = await getProject(id);
+  let manifest;
+  try {
+    manifest = await fetchManifest(p.baseUrl, projectKey(p));
+  } catch {
+    return null;
+  }
+  return mutate(id, (cur) => Object.assign(cur, { manifest, syncedAt: new Date().toISOString(), status: "connected", lastError: null }));
+}
+
 /** Rename, enable/disable, or replace the key (the new key is checked first). */
 export async function updateProject(actor, id, { name, enabled, key, delegated, portalAgentId } = {}) {
   requireAdmin(actor);

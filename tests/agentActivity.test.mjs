@@ -297,3 +297,36 @@ test("network: a portal that only returns the run-as account's own activity is f
   assert.match(net.summarizeForTool(n, { persona: "VOYA" }).agents[0].note, /runs as/);
   assert.equal(n.agents.find((a) => a.persona === "AILA").activityScope ?? null, null);
 });
+
+test("network: a stored manifest without the activity action is re-read once, then used", async () => {
+  const stale = {
+    id: "wi", name: "ATLAS Web Insight", enabled: true, status: "connected", portalAgentId: "web_insight",
+    baseUrl: "https://webinsight.example.edu/api/agent-api",
+    manifest: { actions: [{ id: "overview", risk: "read", method: "GET", path: "/overview" }] },
+  };
+  const fresh = { ...stale, manifest: { fetchedAt: new Date(NOW).toISOString(), actions: [...stale.manifest.actions, { id: "iris_activity", risk: "read", method: "GET", path: "/iris/activity" }] } };
+  let refreshed = 0;
+  const deps = {
+    now: () => NOW, budgetMs: 200,
+    listProjects: async () => [stale],
+    readMirrors: async () => ({}),
+    readSuperMemory: async () => null,
+    listRuns: async () => [],
+    refreshManifest: async (id) => (refreshed++, id === "wi" ? fresh : null),
+    fetchActivity: async () => ({ at: new Date(NOW).toISOString(), status: { state: "idle" }, activity: [] }),
+    storePull: async () => {},
+  };
+  const n = await net.buildNetwork({ actor: { id: "u1", role: "admin" } }, deps);
+  const iris = n.agents.find((a) => a.persona === "IRIS");
+  assert.equal(refreshed, 1);
+  assert.equal(iris.supportsActivity, true, "the freshly read manifest lists iris_activity: no warning");
+  await net.buildNetwork({ actor: { id: "u1", role: "admin" } }, deps);
+  assert.equal(refreshed, 1, "not re-read again within MANIFEST_RETRY_MS");
+});
+
+test("network: a key with none of the agent's actions is reported as a key problem", () => {
+  const agent = reg.PORTAL_AGENTS.find((a) => a.id === "web_insight");
+  const node = net.portalNode(agent, { id: "wi", enabled: true, status: "connected", manifest: { actions: [{ id: "overview" }] } }, null, null, NOW);
+  assert.equal(node.supportsActivity, false);
+  assert.equal(node.agentActionsMissing, true);
+});

@@ -289,7 +289,31 @@ function Drawer({ agent, now, onClose }) {
             )}
             {!isNexus && agent.supportsActivity === false && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
-                {agent.portal} does not offer the {agent.persona.toLowerCase()}_activity action yet; only pushed activity is shown. Update the portal and re-sync.
+                {agent.agentActionsMissing ? (
+                  <>
+                    The key used for {agent.portal} does not give access to {agent.persona} (its manifest has no{" "}
+                    {agent.persona.toLowerCase()}_* actions), so only pushed activity is shown. In {agent.portal}, give the key the
+                    permission that covers {agent.persona}
+                    {agent.id === "web_insight" ? <> (&ldquo;Executive overview&rdquo;)</> : null}, then re-sync it under{" "}
+                    <Link href="/connectors" className="font-medium underline">
+                      Plugins
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>
+                    {agent.portal} does not list the {agent.persona.toLowerCase()}_activity action for this key yet, so only pushed
+                    activity is shown. IntelligenceOS re-checks automatically every 10 minutes; if the portal was just updated, re-sync it
+                    under{" "}
+                    <Link href="/connectors" className="font-medium underline">
+                      Plugins
+                    </Link>
+                    .
+                  </>
+                )}
+                {agent.manifestSyncedAt && (
+                  <span className="mt-1 block text-xs opacity-80">Last synced {new Date(agent.manifestSyncedAt).toLocaleString()}.</span>
+                )}
               </p>
             )}
 
