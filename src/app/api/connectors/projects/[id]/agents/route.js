@@ -18,7 +18,7 @@ export async function GET(request, { params }) {
   }
 }
 
-/** POST { agentId, op: "activate" | "deactivate" | "run" } → { agent, warnings, answer?, run? } (admin) */
+/** POST { agentId, op: "activate" | "deactivate" | "run" } → { agent, warnings, answer?, run? } (admin: any agent; others: their own — else 403 role_required) */
 export async function POST(request, { params }) {
   try {
     const { id } = await params;

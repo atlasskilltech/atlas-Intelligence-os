@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import AccessDeniedDialog from "@/components/ui/AccessDeniedDialog";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import { HomeModeProvider } from "./HomeMode";
@@ -254,6 +255,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
         </main>
         <SettingsDialog isAdmin={user?.role === "admin"} />
         <SearchDialog />
+        <AccessDeniedDialog />
       </div>
     </div>
   );

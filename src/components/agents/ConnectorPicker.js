@@ -17,7 +17,7 @@ export function loadSelectedConnectors() {
     return [];
   }
 }
-function storeSelected(ids) {
+export function storeSelected(ids) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(ids));
   } catch {}

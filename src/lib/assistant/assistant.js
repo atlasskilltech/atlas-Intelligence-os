@@ -199,7 +199,7 @@ const DEFAULT_DEPS = {
  * @returns {Promise<{ route: "agent", reason } | { route: "answer", answer, sources, meta }>}
  */
 export async function answerQuestion(
-  { message, history = [], projectIds = null, mode = "auto", actor = {}, voice = null, tz = null, now = new Date() },
+  { message, history = [], projectIds = null, mode = "auto", actor = {}, voice = null, tz = null, now = new Date(), focus = [] },
   deps = DEFAULT_DEPS,
 ) {
   const clock = clockContext({ now, tz, name: actor.local ? null : actor.name });
@@ -251,9 +251,11 @@ export async function answerQuestion(
         learned: mem ? learnedMemoryText(mem.learned) : "",
       }),
     },
+    ...focusMessage(focus),
     ...prior,
     { role: "user", content: clip(String(message), MESSAGE_MAX) },
   ];
+  let accessDenied = null;
   const allowed = projectIds?.length ? new Set(projectIds) : null;
   const sources = [];
   const meta = { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, model: null };
@@ -274,7 +276,7 @@ export async function answerQuestion(
     const calls = last ? [] : res.toolCalls || [];
     if (!calls.length) {
       const answer = safeText(res.text || "").trim() || "I couldn't find an answer to that.";
-      return { route: "answer", answer: clip(answer, 20_000), sources, meta };
+      return { route: "answer", answer: clip(answer, 20_000), sources, meta, ...(accessDenied ? { accessDenied } : {}) };
     }
 
     if (calls.some((c) => c.name === BUILD_AGENT_FN)) {
@@ -305,6 +307,7 @@ export async function answerQuestion(
           sources.push({ project: r.project?.name || args.project, action: args.action });
           payload = { ok: true, result: { status: r.status, data: r.data, ...(r.truncated ? { note: "Response was cut off." } : {}) } };
         } catch (err) {
+          if (err?.portalRefused && !accessDenied) accessDenied = accessDeniedInfo(err);
           payload = { ok: false, error: safeText(err?.message || "Lookup failed") };
         }
       }
@@ -312,6 +315,34 @@ export async function answerQuestion(
       messages.push({ role: "tool", toolCallId: call.id, content: `<tool_result untrusted="true">\n${body}\n</tool_result>` });
     }
   }
+}
+
+/**
+ * A system note naming the portal agents the person's message talks about
+ * (detected from the agent or portal name), so NEXUS asks the right portal
+ * first. `focus` = [{ id, name, persona, portal }] of connected projects.
+ */
+export function focusMessage(focus) {
+  const list = (Array.isArray(focus) ? focus : []).filter((f) => f && f.id).slice(0, 10);
+  if (!list.length) return [];
+  const lines = list.map((f) => `- ${safeText(String(f.persona || ""))} (${safeText(String(f.portal || f.name || ""))}): project id "${safeText(String(f.id))}"`);
+  return [
+    {
+      role: "system",
+      content:
+        "The person's message names these ATLAS portal agents. Answer from these projects first, using their own ask / brain actions:\n" +
+        lines.join("\n"),
+    },
+  ];
+}
+
+/** What the red "no access" popup shows when a portal refused this person. */
+export function accessDeniedInfo(err) {
+  return {
+    portal: safeText(String(err.portal || "")).slice(0, 120),
+    requiredRole: safeText(String(err.requiredRole || "")).slice(0, 60) || null,
+    message: safeText(String(err.why || err.message || "")).slice(0, 300),
+  };
 }
 
 async function runMemoryTool(call, { actor, deps, mem, learnedItems }) {

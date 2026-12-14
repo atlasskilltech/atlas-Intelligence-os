@@ -69,7 +69,7 @@ class StopRun extends Error {}
 
 /** Create a run for an agent. The caller schedules `executeRun(run.id)` (e.g. with `after()`). */
 export async function startRun(actor, agentId, { mode = "test", input = "", trigger = "manual" } = {}) {
-  const agent = await getAgent(actor, agentId);
+  const agent = await getAgent(actor, agentId, { action: "run" });
   if (!["test", "live"].includes(mode)) throw new RunConflict("Unknown run mode.");
   if (mode === "live" && agent.status !== "active") {
     throw new RunConflict(`This agent is ${agent.status}. Activate it to run it for real, or use a test run.`);

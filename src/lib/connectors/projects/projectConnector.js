@@ -185,7 +185,10 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   if (res.status === 403) {
     const why = clean(typeof data?.error === "string" ? data.error : typeof data === "string" ? data : "").slice(0, 300);
     // A per-user refusal: tell this user why; the project itself is fine.
-    throw new Error(`${p.name} refused "${actionId}" for ${email}${why ? `: ${why}` : "."} Ask the ${p.name} administrator if you need this.`);
+    throw Object.assign(
+      new Error(`${p.name} refused "${actionId}" for ${email}${why ? `: ${why}` : "."} Ask the ${p.name} administrator if you need this.`),
+      { portalRefused: true, portal: p.name, why, requiredRole: requiredRoleFrom(data, why) },
+    );
   }
   if (res.status < 200 || res.status >= 300) {
     const detail = typeof data === "string" ? data : JSON.stringify(data ?? "");
@@ -193,6 +196,18 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   }
   const safeData = JSON.parse(clean(JSON.stringify(data)));
   return { status: res.status, data: safeData, truncated: res.truncated, durationMs: res.durationMs, links: extractLinks(safeData, p), project: p };
+}
+
+/**
+ * The role a portal says is needed, when its refusal names one: a
+ * `requiredRole` / `role` field, else "the <X> role" / "<X> access" in its
+ * message. Null when the refusal does not say. Pure.
+ */
+export function requiredRoleFrom(data, why = "") {
+  const field = data && typeof data === "object" ? data.requiredRole || data.required_role || data.error?.requiredRole : null;
+  if (typeof field === "string" && field.trim()) return field.trim().slice(0, 60);
+  const m = /\b([A-Z][A-Za-z]*(?:\s[A-Z][A-Za-z]*){0,3})\s+(?:role|access)\b/.exec(String(why || ""));
+  return m && !/^(The|Your|This|No|Own|Read|Write)$/i.test(m[1].trim()) ? m[1].trim() : null;
 }
 
 // ---------------------------------------------------------------------------

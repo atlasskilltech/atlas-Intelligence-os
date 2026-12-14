@@ -8,6 +8,7 @@ import { safeFetch } from "../http/safeFetch.js";
 import { addActivities, mergeStatus, slimStatus } from "../../activity/activityCore.js";
 import { callAction } from "./projectConnector.js";
 import { ProjectError, USER_AGENT, getProject, patchProject, projectKey } from "./projectRepo.js";
+import { RoleRequired, isAdminRole } from "../../security/roleAccess.js";
 
 /**
  * Two-way projects (ATLAS CRM, ATLAS Career Services …).
@@ -146,7 +147,9 @@ export function slimAgent(a) {
     status: str(a.status, 30),
     source: str(a.source, 20),
     scheduleText: str(a.scheduleText, 120),
-    owner: a.owner && typeof a.owner === "object" ? { name: str(a.owner.name, 120), email: str(a.owner.email, 200) } : null,
+    owner: a.owner && typeof a.owner === "object"
+      ? { name: str(a.owner.name, 120), email: str(a.owner.email, 200), ...(a.owner.role ? { role: str(a.owner.role, 40) } : {}) }
+      : null,
     lastRunAt: str(a.lastRunAt, 40) || null,
     lastStatus: str(a.lastStatus, 30) || null,
     nextRunAt: str(a.nextRunAt, 40) || null,
@@ -361,14 +364,31 @@ export async function refreshMirror(actor, projectId) {
  * action (the key's scopes still apply). Updates the mirror with the answer.
  */
 export async function agentOp(actor, projectId, agentId, op) {
-  requireAdmin(actor);
   const actionId = OPS[op];
   if (!actionId) throw new ProjectError("Unknown operation.", 400);
   if (typeof agentId !== "string" || !/^[A-Za-z0-9_\-:.]{1,80}$/.test(agentId)) throw new ProjectError("Unknown agent.", 400);
+  const mirrored = (await getMirror(projectId)).agents.find((a) => a.id === agentId) || null;
+  const label = mirrored?.name ? `the agent "${mirrored.name}"` : "this agent";
+  // Administrators run any portal agent. Anyone else only their OWN: an agent
+  // of an administrator or of another person's role gets the red popup.
+  if (!isAdminRole(actor?.role)) {
+    const ownerEmail = String(mirrored?.owner?.email || "").toLowerCase();
+    const mine = ownerEmail && ownerEmail === String(actor?.email || "").toLowerCase();
+    if (!mine) throw new RoleRequired({ role: mirrored?.owner?.role || "admin", action: op, what: label });
+  }
   let r;
   try {
     r = await callAction({ projectId, actionId, params: { agentId }, userEmail: actor.email || null });
   } catch (err) {
+    // The portal itself refused this person (its own role rules): same popup.
+    if (err?.portalRefused) {
+      throw new RoleRequired({
+        role: err.requiredRole || mirrored?.owner?.role || "admin",
+        action: op,
+        what: label,
+        message: err.requiredRole ? null : `${err.portal || "The portal"} did not allow you to ${op} ${label}${err.why ? `: ${err.why}` : "."} Please request access for the required role from your administrator first.`,
+      });
+    }
     throw new ProjectError(err.message, 400);
   }
   const updated = slimAgent(r.data?.agent);

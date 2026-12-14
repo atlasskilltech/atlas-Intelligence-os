@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadSelectedConnectors } from "@/components/agents/ConnectorPicker";
+import { loadSelectedConnectors, storeSelected } from "@/components/agents/ConnectorPicker";
+import { showAccessDenied } from "@/components/ui/AccessDeniedDialog";
 import Icon from "@/components/ui/Icon";
 import { cn } from "@/components/ui/cn";
 import AvatarHero3D from "./AvatarHero3D";
@@ -269,6 +270,9 @@ export default function VoiceAgentV3() {
         });
         if (!res.ok) throw await apiError(res);
         const data = await res.json();
+        // Plugins the speaker named join their picker; a portal refusal opens the red popup.
+        if (data.autoConnected?.length) storeSelected([...new Set([...loadSelectedConnectors(), ...data.autoConnected.map((p) => p.id)])]);
+        if (data.accessDenied) showAccessDenied(data.accessDenied);
         let reply;
         let agentPrompt;
         if (data.route === "agent") {

@@ -375,3 +375,68 @@ export function portalAgentTag(project) {
   if (ids.has(p.activityAction)) parts.push(`activity "${p.activityAction}"`);
   return ` [${parts.join(", ")}]`;
 }
+
+/**
+ * How a chat message names a portal: its agent's name (AILA, MIRA…) or its
+ * portal's name. Stricter than `nameMatch` (which reads PLUGIN names) for the
+ * words people also use in ordinary sentences — "research this", "my
+ * dashboard", "HR" — so a passing word does not pull a portal into the chat.
+ */
+const MENTION = {
+  crm: /\bcrm\b/i,
+  career_services: /career\s*(services?|connect)|corporate\s*hustle|placement\s*(portal|cell)/i,
+  international: /atlas\s*international|international\s*(portal|office)|progression\s*portal|global\s*mobility/i,
+  dashboard: /atlas\s*dashboard|dashboard\s*portal/i,
+  hrms: /\bhrms\b|\bhr\s*(portal|system)\b/i,
+  learnx: /learn\s*x\b/i,
+  admissions: /atlas\s*admissions?|admissions?\s*portal/i,
+  procurement: /\bprocurement\b/i,
+  web_insight: /web\s*insights?\b/i,
+  research: /research\s*(publication|portal)|publication\s*portal/i,
+};
+
+// Agent names that are also everyday words or common first names ("sage
+// advice", a student called Arya) count only when written as a name: AILA-style
+// capitals or Title case. The rest match in any case ("aila se pucho").
+const COMMON_WORD_PERSONAS = new Set(["NOVA", "SAGE", "IRIS", "LYRA", "MIRA", "ARYA"]);
+function personaPattern(persona) {
+  const up = String(persona).toUpperCase();
+  if (!COMMON_WORD_PERSONAS.has(up)) return new RegExp(`\\b${up}\\b`, "i");
+  const title = up[0] + up.slice(1).toLowerCase();
+  return new RegExp(`\\b(?:${up}|${title})\\b`);
+}
+
+/**
+ * The portal agents a piece of text talks about, in the order they appear.
+ * Matches the agent's name as a whole word (AILA, KAIRO…) or the portal's
+ * name. Pure; used by the chat (server and browser) to connect the right
+ * plugin automatically.
+ */
+export function mentionedPortalAgents(text) {
+  const t = String(text || "").slice(0, 20_000);
+  if (!t.trim()) return [];
+  const hits = [];
+  for (const p of PORTAL_AGENTS) {
+    const byName = personaPattern(p.persona).exec(t);
+    const byPortal = (MENTION[p.id] || p.nameMatch).exec(t);
+    const at = Math.min(byName ? byName.index : Infinity, byPortal ? byPortal.index : Infinity);
+    if (at !== Infinity) hits.push({ agent: p, at });
+  }
+  return hits.sort((a, b) => a.at - b.at).map((h) => h.agent);
+}
+
+/**
+ * The connected, usable projects (plugins) a piece of text talks about.
+ * `projects` = public project objects ({ id, name, usable, portalAgentId, baseUrl, manifest }).
+ * Returns [{ id, name, persona, portal }] — one per mentioned portal that is connected.
+ */
+export function projectsMentioned(text, projects = []) {
+  const wanted = mentionedPortalAgents(text);
+  if (!wanted.length || !Array.isArray(projects)) return [];
+  const out = [];
+  for (const agent of wanted) {
+    const p = projects.find((x) => x && x.usable !== false && portalAgentFor(x)?.id === agent.id);
+    if (p && !out.some((o) => o.id === p.id)) out.push({ id: p.id, name: p.name, persona: agent.persona, portal: agent.portal });
+  }
+  return out;
+}

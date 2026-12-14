@@ -131,3 +131,14 @@ export async function emailForActorId(actorId) {
     return null;
   }
 }
+
+/** Role of the user behind an actor id ("u_<id>"), or null (local user, unknown, or no database). */
+export async function roleForActorId(actorId) {
+  const m = /^u_(\d+)$/.exec(String(actorId || ""));
+  if (!m) return null;
+  try {
+    return (await getUserById(Number(m[1])))?.role || null;
+  } catch {
+    return null;
+  }
+}

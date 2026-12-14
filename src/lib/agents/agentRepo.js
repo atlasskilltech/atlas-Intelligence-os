@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { readJson, updateJson } from "../storage/jsonFile.js";
 import { draftErrors, normalizeAgentConfig, validateAgentConfig } from "./agentConfig.js";
 import { getTool, needsApproval } from "../catalog/toolCatalog.js";
+import { RoleRequired, mayActOnRole } from "../security/roleAccess.js";
+import { roleForActorId } from "../users/userRepo.js";
 
 /**
  * Agent repository — the ONLY module that reads or writes stored agents.
@@ -101,6 +103,26 @@ export function summarize(rec) {
 
 const visibleTo = (actor) => (rec) => actor.role === "admin" || rec.ownerId === actor.id;
 
+/** The role of an agent's owner: stored at creation, else looked up (older agents). */
+async function ownerRoleOf(rec) {
+  if (rec?.ownerRole) return rec.ownerRole;
+  return roleForActorId(rec?.ownerId);
+}
+
+/**
+ * Before acting on an agent this person cannot see: if it belongs to an
+ * administrator (or another role), refuse with RoleRequired so the browser
+ * shows the red "Access required" popup. Another person of the SAME role
+ * stays "not found" (their agents are private, not a role matter).
+ */
+async function refuseOtherRole(actor, id, action) {
+  const { agents } = load(await readJson(FILE, EMPTY));
+  const rec = agents.find((a) => a.id === id);
+  if (!rec || visibleTo(actor)(rec)) return;
+  const role = await ownerRoleOf(rec);
+  if (role && !mayActOnRole(actor, role)) throw new RoleRequired({ role, action, what: `the agent "${rec.config?.name || id}"` });
+}
+
 export async function listAgents(actor, { status } = {}) {
   const { agents } = load(await readJson(FILE, EMPTY));
   return agents
@@ -116,10 +138,11 @@ export async function countAgents(actor) {
   return out;
 }
 
-export async function getAgent(actor, id) {
+export async function getAgent(actor, id, { action = "open" } = {}) {
   if (!isAgentId(id)) throw new AgentNotFound();
   const { agents } = load(await readJson(FILE, EMPTY));
   const rec = agents.find((a) => a.id === id);
+  if (rec && !visibleTo(actor)(rec)) await refuseOtherRole(actor, id, action);
   if (!rec || !visibleTo(actor)(rec)) throw new AgentNotFound();
   return rec;
 }
@@ -131,6 +154,7 @@ export async function createAgent(actor, rawConfig, { activate = false } = {}) {
     id: newId(),
     ownerId: actor.id,
     ownerEmail: actor.email || null,
+    ownerRole: actor.role || null,
     status: activate ? "active" : "draft",
     createdAt: now,
     updatedAt: now,
@@ -147,6 +171,7 @@ export async function createAgent(actor, rawConfig, { activate = false } = {}) {
 /** Replace an agent's config. `expectedUpdatedAt` (optional) prevents overwriting a newer save. */
 export async function updateAgent(actor, id, rawConfig, { expectedUpdatedAt } = {}) {
   if (!isAgentId(id)) throw new AgentNotFound();
+  await refuseOtherRole(actor, id, "edit");
   const config = prepareConfig(rawConfig);
   return updateJson(FILE, EMPTY, (data) => {
     const d = load(data);
@@ -167,6 +192,7 @@ export async function setAgentStatus(actor, id, action) {
   const rule = TRANSITIONS[action];
   if (!rule) throw new AgentInvalid({ action: "Unknown action." }, `Unknown action "${action}".`);
   if (!isAgentId(id)) throw new AgentNotFound();
+  await refuseOtherRole(actor, id, action);
   return updateJson(FILE, EMPTY, (data) => {
     const d = load(data);
     const i = d.agents.findIndex((a) => a.id === id);
@@ -185,6 +211,7 @@ export async function setAgentStatus(actor, id, action) {
 
 export async function deleteAgent(actor, id) {
   if (!isAgentId(id)) throw new AgentNotFound();
+  await refuseOtherRole(actor, id, "delete");
   return updateJson(FILE, EMPTY, (data) => {
     const d = load(data);
     const rec = d.agents.find((a) => a.id === id);

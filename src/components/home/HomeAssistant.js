@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import ConnectorPicker, { loadSelectedConnectors } from "@/components/agents/ConnectorPicker";
+import ConnectorPicker, { loadSelectedConnectors, storeSelected } from "@/components/agents/ConnectorPicker";
+import { showAccessDenied } from "@/components/ui/AccessDeniedDialog";
 import PromptComposer from "@/components/agents/PromptComposer";
 import Icon from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/States";
@@ -85,15 +86,47 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
     if (thread.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [thread, busy]);
 
-  const toAgent = (text) => {
+  const toAgent = (text, ids = projects) => {
     const q = new URLSearchParams({ prompt: text });
-    if (projects.length) q.set("projects", projects.join(","));
+    if (ids.length) q.set("projects", ids.join(","));
     router.push(`/agents/new?${q}`);
   };
 
+  /**
+   * The plugins a message named (AILA, "ATLAS CRM" …) join the picker on their
+   * own, so the person never has to pick the portal they just mentioned.
+   * Returns the new selection.
+   */
+  function addMentioned(found = []) {
+    const extra = found.filter((p) => p?.id && !projects.includes(p.id));
+    if (!extra.length) return projects;
+    const next = [...projects, ...extra.map((p) => p.id)];
+    setProjects(next);
+    storeSelected(next);
+    return next;
+  }
+
   async function send(text) {
     if (busy) return;
-    if (mode === "agent") return toAgent(text);
+    if (mode === "agent") {
+      // Ask the server which plugins the task names, then open the builder with them.
+      setBusy(true);
+      let ids = projects;
+      try {
+        const r = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, mode: "agent", projects }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) ids = addMentioned(d.autoConnected);
+      } catch {
+        /* open the builder with the picked plugins */
+      } finally {
+        setBusy(false);
+      }
+      return toAgent(text, ids);
+    }
     const history = thread.filter((m) => !m.error && !m.agentPrompt).map(({ role, content }) => ({ role, content }));
     setThread((t) => [...t, { role: "user", content: text }]);
     setBusy(true);
@@ -105,15 +138,20 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error?.message || "Something went wrong. Please try again.");
+      const ids = addMentioned(data.autoConnected);
+      if (data.accessDenied) showAccessDenied(data.accessDenied);
       if (data.route === "agent") {
         setThread((t) => [
           ...t,
           { role: "assistant", content: "This looks like work to automate, so I'll set up an agent for it…", agentPrompt: text },
         ]);
-        toAgent(text);
+        toAgent(text, ids);
         return;
       }
-      setThread((t) => [...t, { role: "assistant", content: data.answer, sources: data.sources || [] }]);
+      setThread((t) => [
+        ...t,
+        { role: "assistant", content: data.answer, sources: data.sources || [], connected: (data.autoConnected || []).map((p) => `${p.persona} · ${p.name}`) },
+      ]);
       if (data.chat) {
         upsertChat(data.chat);
         if (data.chat.id !== chatId) {
@@ -151,6 +189,12 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
                     m.error ? "border-red-200 bg-red-50 text-red-700" : "border-slate-200 bg-surface",
                   )}
                 >
+                  {m.connected?.length > 0 && (
+                    <p className="mb-2 inline-flex flex-wrap items-center gap-1.5 text-[11px] text-brand-700">
+                      <Icon name="plug" className="size-3" />
+                      Talking to {m.connected.join(", ")}
+                    </p>
+                  )}
                   {m.error ? <p className="text-sm">{m.content}</p> : <Rich text={m.content} />}
                   {m.sources?.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">

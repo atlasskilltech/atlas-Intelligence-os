@@ -16,7 +16,7 @@ import { portalAgentFor, portalPresets } from "@/lib/portals/portalAgents";
 export async function api(path, options) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data?.error?.message || "Request failed."), { fields: data?.error?.fields });
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message || "Request failed."), { fields: data?.error?.fields, type: data?.error?.type });
   return data;
 }
 

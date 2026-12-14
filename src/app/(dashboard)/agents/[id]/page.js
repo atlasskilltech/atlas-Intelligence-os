@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { AccessDeniedOnLoad } from "@/components/ui/AccessDeniedDialog";
+import Button from "@/components/ui/Button";
+import { RoleRequired } from "@/lib/security/roleAccess";
 import AgentDetail from "@/components/agents/AgentDetail";
 import { connectorOptions, matchesConnector } from "@/components/agents/ConnectorFilter";
 import { sumProjectCalls } from "@/components/runs/ProjectCalls";
@@ -13,6 +16,7 @@ async function load(id) {
     return await getAgent((await getPageActor()), id);
   } catch (err) {
     if (err instanceof AgentNotFound) return null;
+    if (err instanceof RoleRequired) return { denied: { message: err.publicMessage, requiredRole: err.fields.requiredRole } };
     throw err;
   }
 }
@@ -20,7 +24,7 @@ async function load(id) {
 export async function generateMetadata({ params }) {
   const { id } = await params;
   const rec = await load(id);
-  return { title: rec ? rec.config.name : "Agent not found" };
+  return { title: rec?.denied ? "Access required" : rec ? rec.config.name : "Agent not found" };
 }
 
 export default async function AgentPage({ params, searchParams }) {
@@ -28,6 +32,19 @@ export default async function AgentPage({ params, searchParams }) {
   const { saved, called: rawCalled, connector: rawConnector } = await searchParams;
   const rec = await load(id);
   if (!rec) notFound();
+  if (rec.denied) {
+    // The agent belongs to an administrator (or another role): red popup, nothing shown.
+    return (
+      <div className="mx-auto max-w-lg rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <AccessDeniedOnLoad message={rec.denied.message} requiredRole={rec.denied.requiredRole} />
+        <p className="font-semibold">Access required</p>
+        <p className="mt-1">{rec.denied.message}</p>
+        <Button href="/agents" variant="secondary" className="mt-4">
+          Back to agents
+        </Button>
+      </div>
+    );
+  }
   const [recentRuns, projects] = await Promise.all([
     listRuns(await getPageActor(), { agentId: id, limit: 1000 }),
     projectStatusList(),

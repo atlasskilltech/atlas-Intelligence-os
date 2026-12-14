@@ -1,5 +1,6 @@
 "use client";
 
+import { isRoleRequired } from "@/components/ui/AccessDeniedDialog";
 import { useEffect, useState } from "react";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
@@ -18,7 +19,9 @@ const KIND_LABEL = { routine: "Routine", mission: "Mission", automation: "Workfl
 /**
  * A two-way project's own agents (Career Services routines, CRM missions,
  * workflows …) as the project last reported them through signed events, with
- * Activate / Deactivate / Run buttons for administrators. Every button goes
+ * Activate / Deactivate / Run buttons. Administrators may act on every agent;
+ * anyone else on their own only — any other agent opens the red "Access
+ * required" popup (403 role_required from the server). Every button goes
  * through the project's own manifest action, so the key's scopes still apply.
  */
 export default function ProjectAgents({ project, isAdmin }) {
@@ -66,7 +69,8 @@ export default function ProjectAgents({ project, isAdmin }) {
           : `${agent.name} ${which === "activate" ? "activated" : "deactivated"}.${d.warnings?.length ? ` ${d.warnings.join(" ")}` : ""}`;
       setMessage({ tone: d.run?.status === "failed" ? "error" : "success", text });
     } catch (err) {
-      setMessage({ tone: "error", text: err.message });
+      // A role refusal opens the red "Access required" popup instead.
+      if (!isRoleRequired(err)) setMessage({ tone: "error", text: err.message });
     } finally {
       setBusy(null);
     }
@@ -136,7 +140,7 @@ export default function ProjectAgents({ project, isAdmin }) {
                       .join(" · ") || a.description}
                   </p>
                 </div>
-                {isAdmin && (
+                {(can.activate || can.deactivate || can.run) && (
                   <div className="flex gap-1.5">
                     {a.active
                       ? can.deactivate &&

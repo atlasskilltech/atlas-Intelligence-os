@@ -163,3 +163,32 @@ Operator checklist for all ten, with the live health check (`npm run network:che
 | LYRA | Monthly publication summary | 1st of month 10:00 — last month's outcomes and what publishes next |
 
 Chips live in `src/components/agents/suggestions.js`.
+
+## Naming a portal in chat connects its plugin
+
+When a chat message (typed or spoken) names a portal agent — AILA, KAIRO,
+VOYA, NOVA, MIRA, SAGE, ARYA, ORIN, IRIS, LYRA — or its portal ("ATLAS CRM",
+"HRMS", "procurement" …), IntelligenceOS recognises it
+(`mentionedPortalAgents` / `projectsMentioned` in `src/lib/portals/portalAgents.js`):
+
+- the matching connected plugin is added to the person's "Add plugins"
+  selection automatically (and remembered), and the answer says which agent it
+  talked to;
+- NEXUS is told to answer from that portal first;
+- a task in Agent mode opens the agent builder with that plugin already picked.
+
+Agent names that are also everyday words or first names (NOVA, SAGE, IRIS,
+LYRA, MIRA, ARYA) count only in capitals or Title case, and plain words such as
+"research this" or "my dashboard" do not connect anything.
+
+## Another role's agent: the red "Access required" popup
+
+A normal user (not an administrator) who tries to open, run, change, turn
+on/off or delete an agent that belongs to an administrator — or, in a portal,
+to another person's role — is refused with HTTP 403 `role_required`
+(`src/lib/security/roleAccess.js`). The browser shows a red "Access required"
+popup naming the role to request from their administrator
+(`src/components/ui/AccessDeniedDialog.js`, mounted in the app shell; it reads
+every 403 `role_required` response). A portal's own refusal during a chat is
+shown the same way. Administrators may act on every agent; a normal user may
+run their own portal agents.
