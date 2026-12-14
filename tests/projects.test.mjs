@@ -260,3 +260,40 @@ test("wrong portal agent's action → the error names the right one", () => {
   assert.equal(conn.wrongAgentHint("iris_brain", p, []), "");
   assert.equal(conn.wrongAgentHint("list_tasks", p, []), "");
 });
+
+test("checkParams: near-miss names, sort synonyms and an over-cap limit are fixed, not refused", () => {
+  // The procurement search_requests shape that failed three times in one run.
+  const action = {
+    id: "search_requests",
+    params: [
+      { name: "text", in: "query", type: "string", description: "" },
+      { name: "from_date", in: "query", type: "string", description: "Created on/after (YYYY-MM-DD)" },
+      { name: "to_date", in: "query", type: "string", description: "Created on/before (YYYY-MM-DD)" },
+      { name: "sort", in: "query", type: "string", enum: ["newest", "oldest", "amount_high", "amount_low"], description: "" },
+      { name: "limit", in: "query", type: "integer", description: "Max rows to return (default 10, max 50)" },
+    ],
+  };
+  const q = manifest.checkParams(action, { from: "2026-12-14", to: "2026-12-14", sort: "created_desc", limit: 200 }).query;
+  assert.deepEqual(q, { from_date: "2026-12-14", to_date: "2026-12-14", sort: "newest", limit: 50 });
+  assert.equal(manifest.checkParams(action, { sort: "desc" }).query.sort, "newest");
+  assert.equal(manifest.checkParams(action, { sort: "Amount High" }).query.sort, "amount_high");
+  assert.equal(manifest.checkParams(action, { q: "laptop" }).query.text, "laptop");
+  // The documented name wins over its alias when both are sent.
+  assert.equal(manifest.checkParams(action, { from: "2026-01-01", from_date: "2026-12-14" }).query.from_date, "2026-12-14");
+  assert.throws(() => manifest.checkParams(action, { sort: "random" }), /must be one of/);
+  assert.throws(() => manifest.checkParams(action, { vendor: "x" }), /Unknown parameter "vendor"/);
+  assert.equal(manifest.documentedMax("Max rows to return (default 10, max 50)"), 50);
+  assert.equal(manifest.documentedMax("Number of days"), null);
+});
+
+test("generic portal-agent action ids resolve to the project's own (brain → orin_brain)", () => {
+  const p = { id: "proc", name: "ATLAS Procurement", portalAgentId: "procurement" };
+  const allowed = [{ id: "ask_orin" }, { id: "orin_brain" }, { id: "orin_memory" }, { id: "search_requests" }];
+  assert.equal(conn.resolveActionAlias("brain", p, allowed), "orin_brain");
+  assert.equal(conn.resolveActionAlias("procurement_brain", p, allowed), "orin_brain");
+  assert.equal(conn.resolveActionAlias("ask", p, allowed), "ask_orin");
+  assert.equal(conn.resolveActionAlias("Search-Requests", p, allowed), "search_requests");
+  assert.equal(conn.resolveActionAlias("activity", p, allowed), null); // not allowed for this key
+  assert.equal(conn.resolveActionAlias("nova_brain", p, allowed), null); // another agent's: hint, no remap
+  assert.equal(conn.resolveActionAlias("delete_everything", p, allowed), null);
+});
