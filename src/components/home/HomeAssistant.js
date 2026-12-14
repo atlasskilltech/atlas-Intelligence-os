@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import ConnectorPicker, { loadSelectedConnectors, storeSelected } from "@/components/agents/ConnectorPicker";
+import ConnectorPicker, { loadSelectedConnectors } from "@/components/agents/ConnectorPicker";
 import { showAccessDenied } from "@/components/ui/AccessDeniedDialog";
 import PromptComposer from "@/components/agents/PromptComposer";
 import Icon from "@/components/ui/Icon";
@@ -71,6 +71,9 @@ export default function HomeAssistant(props) {
 function Assistant({ suggestions = [], chatId: initialChatId = null, initialThread = [] }) {
   const router = useRouter();
   const [projects, setProjects] = useState([]);
+  // Plugins added because a message in THIS chat named them. Shown with the
+  // picked ones, never remembered, gone when a new chat starts.
+  const [autoIds, setAutoIds] = useState([]);
   const { mode: pickedMode, upsertChat, startNewChat } = useHomeMode(); // picked with the Chat / Agent switch in the sidebar
   // A saved chat continues as a chat, whatever the switch says.
   const mode = initialChatId ? "ask" : pickedMode;
@@ -98,11 +101,11 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
    * Returns the new selection.
    */
   function addMentioned(found = []) {
-    const extra = found.filter((p) => p?.id && !projects.includes(p.id));
+    const extra = found.map((p) => p?.id).filter((id) => id && !projects.includes(id));
     if (!extra.length) return projects;
-    const next = [...projects, ...extra.map((p) => p.id)];
+    setAutoIds((a) => [...new Set([...a, ...extra])]);
+    const next = [...projects, ...extra];
     setProjects(next);
-    storeSelected(next);
     return next;
   }
 
@@ -119,7 +122,8 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
           body: JSON.stringify({ message: text, mode: "agent", projects }),
         });
         const d = await r.json().catch(() => ({}));
-        if (r.ok) ids = addMentioned(d.autoConnected);
+        // Agent mode: the builder gets the picked plugins plus the ones THIS task names.
+        if (r.ok) ids = [...new Set([...projects.filter((id) => !autoIds.includes(id)), ...(d.autoConnected || []).map((p) => p.id)])];
       } catch {
         /* open the builder with the picked plugins */
       } finally {
@@ -242,7 +246,15 @@ function Assistant({ suggestions = [], chatId: initialChatId = null, initialThre
         onSubmit={send}
         toolbar={
           <div className="flex min-w-0 items-center gap-1.5">
-            <ConnectorPicker value={projects} onChange={setProjects} disabled={busy} />
+            <ConnectorPicker
+              value={projects}
+              notRemembered={autoIds}
+              onChange={(ids) => {
+                setProjects(ids);
+                setAutoIds((a) => a.filter((id) => ids.includes(id)));
+              }}
+              disabled={busy}
+            />
             <Link
               href="/voice"
               title={`Talk to ${SUPER_AGENT.name} (Hindi, English and more)`}

@@ -29,7 +29,7 @@ export function storeSelected(ids) {
  * picker: search, your picks on top (✓, × to remove), then the rest.
  * Controlled: `value` = selected project ids, `onChange(ids)`.
  */
-export default function ConnectorPicker({ value = [], onChange, disabled = false, remember = true, placement = "up" }) {
+export default function ConnectorPicker({ value = [], onChange, disabled = false, remember = true, placement = "up", notRemembered = [] }) {
   const [open, setOpen] = useState(false);
   const [projects, setProjects] = useState(null); // null = loading
   const [error, setError] = useState(null);
@@ -81,7 +81,8 @@ export default function ConnectorPicker({ value = [], onChange, disabled = false
 
   const set = (ids) => {
     onChange?.(ids);
-    if (remember) storeSelected(ids);
+    // Plugins joined only because a message named them are not remembered for next time.
+    if (remember) storeSelected(ids.filter((id) => !notRemembered.includes(id)));
   };
   const toggle = (id) => set(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   const byId = new Map((projects || []).map((p) => [p.id, p]));

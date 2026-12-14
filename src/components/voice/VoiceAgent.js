@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentApi, postGenerate } from "@/components/agents/AgentWorkspace";
-import { loadSelectedConnectors, storeSelected } from "@/components/agents/ConnectorPicker";
+import { loadSelectedConnectors } from "@/components/agents/ConnectorPicker";
 import { showAccessDenied } from "@/components/ui/AccessDeniedDialog";
 import { useHomeMode } from "@/components/layout/HomeMode";
 import Icon from "@/components/ui/Icon";
@@ -292,8 +292,7 @@ export default function VoiceAgent() {
         });
         if (!res.ok) throw await apiError(res);
         const data = await res.json();
-        // Plugins the speaker named join their picker; a portal refusal opens the red popup.
-        if (data.autoConnected?.length) storeSelected([...new Set([...loadSelectedConnectors(), ...data.autoConnected.map((p) => p.id)])]);
+        // A portal refusal opens the red popup (named plugins are added server-side).
         if (data.accessDenied) showAccessDenied(data.accessDenied);
         if (data.chat) {
           s.chatId = data.chat.id;
