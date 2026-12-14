@@ -22,7 +22,7 @@ const engine = await import("../src/lib/engine/runner.js");
 const runs = await import("../src/lib/runs/runRepo.js");
 const example = await import("../examples/agent-api-node/agentApi.mjs");
 
-const admin = { id: "local-user", name: "Admin", role: "admin" };
+const admin = { id: "local-user", name: "Admin", role: "admin", email: "admin@example.edu" };
 const staff = { id: "u2", name: "Staff", role: "member" };
 
 const ro = example.createKey({ name: "IOS read only", scopes: example.PRESETS.read_only });
@@ -122,12 +122,12 @@ test("connect with a read-only key: shows exactly what the key allows; key store
 });
 
 test("calling actions: data comes back, read/write kept apart, key never leaks", async () => {
-  const r = await conn.callAction({ projectId: "atlas_crm", actionId: "search_leads", tool: "read", params: { status: "new" }, run: { id: "run_1", agentName: "Lead bot" } });
+  const r = await conn.callAction({ projectId: "atlas_crm", actionId: "search_leads", tool: "read", params: { status: "new" }, run: { id: "run_1", agentName: "Lead bot", ownerEmail: "admin@example.edu" } });
   assert.equal(r.data.total, 2);
   assert.equal(api.log.at(-1).agent, "Lead bot", "the project can see which agent called");
   assert.ok(!JSON.stringify(r).includes(ro.key));
-  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "add_lead_note", tool: "write", params: { id: "L101", note: "x" } }), /not allowed in ATLAS CRM/);
-  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "get_lead", tool: "read", params: {} }), /Missing required parameter "id"/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "add_lead_note", tool: "write", params: { id: "L101", note: "x" }, userEmail: "admin@example.edu" }), /not allowed in ATLAS CRM/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "get_lead", tool: "read", params: {}, userEmail: "admin@example.edu" }), /Missing required parameter "id"/);
   await assert.rejects(conn.callAction({ projectId: "nope", actionId: "x", tool: "read" }), /Unknown project/);
 });
 
@@ -139,10 +139,10 @@ test("agent locked to chosen connectors: other projects are hidden and refused",
   assert.match(mine.extra["atlas_project.read"], /atlas_crm/);
   const read = EXECUTORS["atlas_project.read"];
   await assert.rejects(
-    read.execute({ project: "atlas_crm", action: "search_leads", params: {} }, { run: { id: "r", agentName: "x", projectIds: ["erp"] } }),
+    read.execute({ project: "atlas_crm", action: "search_leads", params: {} }, { run: { id: "r", agentName: "x", ownerEmail: "admin@example.edu", projectIds: ["erp"] } }),
     /not one of this agent's connectors/,
   );
-  const ok = await read.execute({ project: "atlas_crm", action: "search_leads", params: {} }, { run: { id: "r", agentName: "x", projectIds: ["atlas_crm"] } });
+  const ok = await read.execute({ project: "atlas_crm", action: "search_leads", params: {} }, { run: { id: "r", agentName: "x", ownerEmail: "admin@example.edu", projectIds: ["atlas_crm"] } });
   assert.equal(ok.status, 200);
 });
 
@@ -151,8 +151,8 @@ test("replace the key with a read+write key: write actions appear; read tool can
   const p = await repo.getProject("atlas_crm");
   assert.equal(p.manifest.key.access, "Read and write");
   assert.ok(p.manifest.actions.some((a) => a.id === "update_lead_status" && a.risk === "write"));
-  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "add_lead_note", tool: "read", params: { id: "L101", note: "x" } }), /Use atlas_project.write/);
-  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "search_leads", tool: "write" }), /Use atlas_project.read/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "add_lead_note", tool: "read", params: { id: "L101", note: "x" }, userEmail: "admin@example.edu" }), /Use atlas_project.write/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "search_leads", tool: "write", userEmail: "admin@example.edu" }), /Use atlas_project.read/);
   await assert.rejects(repo.updateProject(admin, "atlas_crm", { key: "atl_wrong-key-0000000000000" }), /rejected this key/);
   assert.equal((await repo.getProject("atlas_crm")).keyLast4, rw.key.slice(-4), "a bad replacement key changes nothing");
 });
@@ -238,7 +238,7 @@ test("revoked key: the run reports it, the project card shows the error, agents 
 
 test("disable and delete", async () => {
   await repo.updateProject(admin, "atlas_crm", { enabled: false });
-  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "lead_report", tool: "read" }), /disabled/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_crm", actionId: "lead_report", tool: "read", userEmail: "admin@example.edu" }), /disabled/);
   await assert.rejects(repo.deleteProject(staff, "atlas_crm"), (e) => e.status === 403);
   await repo.deleteProject(admin, "atlas_crm");
   assert.equal((await repo.listProjects()).length, 0);

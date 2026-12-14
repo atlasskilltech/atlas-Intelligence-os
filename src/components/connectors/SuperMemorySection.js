@@ -36,7 +36,7 @@ function RunAs({ project, onSaved }) {
         type="email"
         value={value}
         onChange={(e) => (setValue(e.target.value), setState(null))}
-        placeholder={project.delegated ? "admin@atlasuniversity.edu.in (required)" : "optional — admin email"}
+        placeholder="admin@atlasuniversity.edu.in (required)"
         className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1"
         aria-label={`Super memory runs as, for ${project.name}`}
       />
@@ -151,10 +151,10 @@ export default function SuperMemorySection() {
           </ul>
         )}
         {projects.length > 0 && (
-          <details className="rounded-xl border border-slate-200 px-4 py-3" open={projects.some((p) => p.delegated && !p.runAs)}>
+          <details className="rounded-xl border border-slate-200 px-4 py-3" open={projects.some((p) => !p.runAs)}>
             <summary className="cursor-pointer text-sm font-medium text-ink">Super memory runs as</summary>
             <p className="mt-1 text-xs text-slate-500">
-              Portals that scope their memory by user (HRMS needs a university-wide HR admin) read it as this person. Leave empty to use the connecting key alone.
+              Portals that scope their memory by user (HRMS needs a university-wide HR admin) read it as this person. Required: portals refuse a call that names nobody, so super memory reads nothing from a project without it.
             </p>
             <div className="mt-2 space-y-2">
               {projects.map((p) => (

@@ -16,9 +16,12 @@ import { USER_AGENT, USER_HEADER, fetchManifest, getProject, listProjects, markP
  * The agent names a project + action from the manifest; everything else
  * (URL, method, key) comes from the stored connection.
  *
- * Delegated projects (spec v1.1, `project.delegated`) act as the agent's OWNER:
- * every call carries X-IntelligenceOS-User: <owner email>, and the actions an
- * agent may see and use come from the manifest fetched for that user.
+ * Every project acts as a NAMED PERSON (owner rule, Dec 2026 — the old
+ * per-project `delegated` switch is gone): every call carries
+ * X-IntelligenceOS-User: <signed-in user / agent owner email>, the portal
+ * applies that person's own permissions, and the actions an agent may see and
+ * use come from the manifest fetched for that user. A call with no person is
+ * never sent — the portals refuse it (403 USER_REQUIRED).
  */
 
 export const TZ_HEADER = "X-IntelligenceOS-Timezone";
@@ -45,7 +48,7 @@ const userManifests = new Map(); // `${projectId}|${keyLast4}|${email}` → { at
  * can't be reached (the project still checks every call itself).
  */
 export async function actionsFor(p, userEmail, { now = Date.now() } = {}) {
-  if (!p.delegated || !userEmail) return { actions: p.manifest.actions, source: "project" };
+  if (!userEmail) return { actions: p.manifest.actions, source: "project" };
   const key = `${p.id}|${p.keyLast4}|${userEmail.toLowerCase()}`;
   const hit = userManifests.get(key);
   if (hit && now - hit.at < USER_MANIFEST_TTL_MS) return hit.value;
@@ -136,8 +139,8 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   if (!p.enabled && !allowDisabled) throw new Error(`The project "${p.name}" is disabled by an administrator.`);
   if (p.status !== "connected" && !allowDisabled) throw new Error(`The project "${p.name}" is not connected right now: ${p.lastError || "re-sync it"}.`);
   const email = userEmail || run?.ownerEmail || null;
-  if (p.delegated && !email) {
-    throw new Error(`${p.name} acts as the signed-in user, but this agent's owner has no email (sign-in is off). Ask an administrator.`);
+  if (!email) {
+    throw new Error(`${p.name} only works for a named person, but no signed-in user is known for this call (the agent's owner has no email). Ask an administrator.`);
   }
 
   const allowed = await actionsFor(p, email);
@@ -160,7 +163,7 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
     Accept: "application/json",
     "User-Agent": USER_AGENT,
     ...(run ? { "X-IntelligenceOS-Agent": headerSafe(run.agentName), "X-IntelligenceOS-Run": headerSafe(run.id) } : {}),
-    ...(p.delegated ? { [USER_HEADER]: headerSafe(email) } : {}),
+    [USER_HEADER]: headerSafe(email),
     // Acting as a person: their clock, so the portal agent greets and says "today" correctly (etiquette A1).
     ...(email ? { [TZ_HEADER]: resolveTimeZone(timeZone || run?.timeZone) } : {}),
   };
@@ -181,11 +184,8 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   }
   if (res.status === 403) {
     const why = clean(typeof data?.error === "string" ? data.error : typeof data === "string" ? data : "").slice(0, 300);
-    if (p.delegated) {
-      // A per-user refusal: tell this user why; the project itself is fine.
-      throw new Error(`${p.name} refused "${actionId}" for ${email}${why ? `: ${why}` : "."} Ask the ${p.name} administrator if you need this.`);
-    }
-    throw new Error(`${p.name} refused "${actionId}": this key does not allow it any more. Ask an administrator to re-sync the project.`);
+    // A per-user refusal: tell this user why; the project itself is fine.
+    throw new Error(`${p.name} refused "${actionId}" for ${email}${why ? `: ${why}` : "."} Ask the ${p.name} administrator if you need this.`);
   }
   if (res.status < 200 || res.status >= 300) {
     const detail = typeof data === "string" ? data : JSON.stringify(data ?? "");

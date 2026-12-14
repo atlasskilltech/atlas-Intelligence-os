@@ -1,6 +1,6 @@
-// Agent Network activity pull (fetchActivity): a 403 for the "super memory
-// runs as" person falls back to the key alone (org view), and a refused pull
-// carries the portal's own reason. Offline: the HTTP call is stubbed.
+// Agent Network activity pull (fetchActivity): always asks as a NAMED person
+// ("super memory runs as", else the viewer) — never with the key alone — and a
+// refused pull carries the portal's own reason. Offline: the HTTP call is stubbed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -33,27 +33,18 @@ const stub = (answers) => {
   return { fetch, seen };
 };
 
-test("pull: runs-as refused (403) → retries with the key alone and succeeds", async () => {
-  const s = stub([json(403, { error: "No active ATLAS HRMS account uses the e-mail x@y.z", code: "USER_UNKNOWN" }), json(200, OK)]);
-  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch });
-  assert.deepEqual(s.seen, ["x@y.z", null]);
-  assert.equal(r.error, undefined);
-  assert.equal(r.scope, null);
-  assert.ok(r.status);
-});
-
-test("pull: both refused → error carries the portal's reasons", async () => {
-  const s = stub([json(403, { error: "No active account" }), json(403, { error: "Scope missing" })]);
-  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch });
-  assert.equal(s.seen.length, 2);
-  assert.match(r.error, /^HTTP 403: No active account \(with the key alone: HTTP 403: Scope missing\)/);
-});
-
-test("pull: no runs-as → no retry, reason kept", async () => {
-  const s = stub([json(403, { error: "This key does not allow it" })]);
+test("pull: never asks with the key alone — no runs-as and no viewer → no call, reason given", async () => {
+  const s = stub([]);
   const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch });
-  assert.equal(s.seen.length, 1);
-  assert.equal(r.error, "HTTP 403: This key does not allow it");
+  assert.equal(s.seen.length, 0);
+  assert.match(r.error, /No signed-in user to ask as/);
+});
+
+test("pull: runs-as set → asks as that person only (no key-alone retry)", async () => {
+  const s = stub([json(403, { error: "No active ATLAS HRMS account uses the e-mail x@y.z", code: "USER_UNKNOWN" })]);
+  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
+  assert.deepEqual(s.seen, ["x@y.z"]);
+  assert.equal(r.error, "HTTP 403: No active ATLAS HRMS account uses the e-mail x@y.z");
 });
 
 test("pull: success with runs-as → single call", async () => {
@@ -63,34 +54,21 @@ test("pull: success with runs-as → single call", async () => {
   assert.equal(r.scope, "own");
 });
 
-test("pull: a 403 that is not the portal's JSON names who answered", async () => {
-  const s = stub([html(403, "<html><body><h1>403 Forbidden</h1></body></html>", "nginx")]);
-  const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch });
-  assert.equal(r.error, "HTTP 403 from hr.example.test (nginx): 403 Forbidden");
-  const e = stub([{ status: 403, headers: {}, contentType: "", body: "" }]);
-  const r2 = await fetchActivity(project(null), ACTION, { now: NOW, fetch: e.fetch });
-  assert.match(r2.error, /^HTTP 403 from hr\.example\.test with no reason/);
-});
-
-test("pull: a key that acts as the signed-in user, no runs-as → retries as the viewer", async () => {
-  const s = stub([json(403, { error: "This connection acts as the signed-in user, but no user was supplied." }), json(200, { ...OK, scope: "own" })]);
+test("pull: no runs-as → asks as the viewer", async () => {
+  const s = stub([json(200, { ...OK, scope: "own" })]);
   const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
-  assert.deepEqual(s.seen, [null, "viewer@example.test"]);
+  assert.deepEqual(s.seen, ["viewer@example.test"]);
   assert.equal(r.error, undefined);
   assert.equal(r.scope, "own");
 });
 
-test("pull: viewer also refused → both reasons kept", async () => {
-  const s = stub([json(403, { error: "no user was supplied" }), json(403, { error: "not an active user" })]);
-  const r = await fetchActivity(project(null), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
-  assert.equal(r.error, "HTTP 403: no user was supplied (as viewer@example.test: HTTP 403: not an active user)");
-});
-
-test("pull: runs-as and key alone refused → tries the viewer last", async () => {
-  const s = stub([json(403, { error: "unknown" }), json(403, { error: "no user" }), json(200, OK)]);
-  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch, viewerEmail: "viewer@example.test" });
-  assert.deepEqual(s.seen, ["x@y.z", null, "viewer@example.test"]);
-  assert.equal(r.error, undefined);
+test("pull: a 403 that is not the portal's JSON names who answered", async () => {
+  const s = stub([html(403, "<html><body><h1>403 Forbidden</h1></body></html>", "nginx")]);
+  const r = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: s.fetch });
+  assert.equal(r.error, "HTTP 403 from hr.example.test (nginx): 403 Forbidden");
+  const e = stub([{ status: 403, headers: {}, contentType: "", body: "" }]);
+  const r2 = await fetchActivity(project("x@y.z"), ACTION, { now: NOW, fetch: e.fetch });
+  assert.match(r2.error, /^HTTP 403 from hr\.example\.test with no reason/);
 });
 
 test("network pick: the project that lists the activity action beats an older duplicate", () => {

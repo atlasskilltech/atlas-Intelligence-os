@@ -15,7 +15,7 @@ import { effectiveState, scrubText, slimActivity, slimStatus, slimToday, todayCo
  * is doing now. Reads the project mirrors (kept by signed `agent.activity`
  * pushes) and, when a connected project's mirror is older than STALE_MS and its
  * manifest lists `<agent>_activity`, pulls that action with the project's own
- * key (org view; "super memory runs as" for delegated portals). Pulls are
+ * key as a named person ("super memory runs as", else the viewer — never the key alone). Pulls are
  * cached, single-flight per project and time-boxed, so a slow portal never
  * holds the page: its state just shows "unreachable" once a pull fails.
  */
@@ -110,27 +110,15 @@ export async function fetchActivity(project, action, { since = null, now = Date.
       });
       return { res, data: parseBody(res) };
     };
+    // Always as a NAMED person — never the key alone (portals refuse that,
+    // 403 USER_REQUIRED). The mirror is shared by every viewer, so the
+    // admin-set "super memory runs as" email is asked first; without one, the
+    // person looking at the Network (the portal answers with what THEY may see).
     const runAs = project.superMemoryRunAs || null;
     const viewer = typeof viewerEmail === "string" && viewerEmail.includes("@") ? viewerEmail : null;
-    const okRes = (r) => r.res.status >= 200 && r.res.status < 300;
-    let { res, data } = await get(runAs);
-    if (res.status === 403 && runAs) {
-      const first = refusal(res, data, url);
-      const retry = await get(null);
-      const asViewer = !okRes(retry) && viewer && viewer.toLowerCase() !== runAs.toLowerCase() ? await get(viewer) : null;
-      if (okRes(retry)) ({ res, data } = retry);
-      else if (asViewer && okRes(asViewer)) ({ res, data } = asViewer);
-      else return { at, error: clean(`${first} (with the key alone: ${refusal(retry.res, retry.data, url)})`).slice(0, 300) };
-    } else if ((res.status === 403 || res.status === 400) && !runAs && viewer) {
-      // A key that "acts as the signed-in user" (e.g. Web Insight) refuses a
-      // call that names nobody. With no "super memory runs as" set, ask as the
-      // person looking at the Network: the portal answers with what they may
-      // see (scope "own" when that is not the whole organisation).
-      const first = refusal(res, data, url);
-      const retry = await get(viewer);
-      if (okRes(retry)) ({ res, data } = retry);
-      else return { at, error: clean(`${first} (as ${viewer}: ${refusal(retry.res, retry.data, url)})`).slice(0, 300) };
-    }
+    const who = runAs || viewer;
+    if (!who) return { at, error: "No signed-in user to ask as. Open the Network while signed in, or set \"Super memory runs as\" for this project." };
+    const { res, data } = await get(who);
     if (res.status < 200 || res.status >= 300) return { at, error: clean(refusal(res, data, url)).slice(0, 300) };
     if (!data || typeof data !== "object") return { at, error: clean(`HTTP ${res.status} from ${url.host}: the answer was not JSON`).slice(0, 300) };
     const baseUrl = project.baseUrl;

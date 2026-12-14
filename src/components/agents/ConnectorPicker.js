@@ -109,7 +109,7 @@ export default function ConnectorPicker({ value = [], onChange, disabled = false
       id: p.id,
       label: p.name,
       logo: pluginLogo(p),
-      hint: p.delegated ? "as you" : "",
+      hint: "as you",
       checked: false,
       divider: i === 0 && picked.length > 0,
       pick: () => toggle(p.id),

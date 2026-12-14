@@ -43,16 +43,21 @@ agents use it with a key. A working reference is in `examples/agent-api-node/`
 | 404 | Unknown action or record |
 | 429 | Too many requests |
 
-## 2a. Acting as the user (v1.1, optional)
+## 2a. Acting as the user (required)
 
-For projects with their own users and permissions (e.g. Procurement), the IntelligenceOS admin ticks
-**"This project acts as the signed-in user"** when connecting. IntelligenceOS then sends one more
-header on every request:
+Every project acts as a **named person** (owner rule, Dec 2026 — the old per-project "acts as the
+signed-in user" switch is gone). IntelligenceOS sends one more header on every action call:
 
 ```
-X-IntelligenceOS-User: <email of the agent's OWNER>
+X-IntelligenceOS-User: <email of the signed-in user, or of the agent's OWNER for agent runs>
 ```
 
+- The project **must refuse** any data or action call that carries no `X-IntelligenceOS-User`:
+  `403 { "code": "USER_REQUIRED", "error": "IntelligenceOS must name the signed-in user …" }`. It must
+  never fall back to an admin, a "run as" account, the key's issuer or "the key itself".
+- Only these may run on the key alone, and must return no user data: `GET /manifest`, health/metadata,
+  `POST /connect` (callback registration — no snapshot of users' agents), the IntelligenceOS-agents
+  push, and a TechTrack ticket feed consumed by a separate system.
 - On action calls and on the per-user manifest. For scheduled/background runs it is still the agent's
   owner, never the person who pressed Run.
 - `GET /manifest` **without** the header (the admin connecting) → everything the key allows.
@@ -207,8 +212,8 @@ The other direction: a project can list the IntelligenceOS agents that use it. T
 - `destructive` actions are never imported.
 - The key is stored encrypted, never shown again (only its last 4 characters) and never sent to the AI.
 - If the project answers 401, the connection is marked "Needs attention" and agents stop using it.
-- With "acts as the signed-in user" on, every call carries `X-IntelligenceOS-User`; a 403 is shown to
-  that user only.
+- Every action call carries `X-IntelligenceOS-User`; a call with no known person is never sent, and a
+  403 is shown to that user only.
 
 ## 5. Checklist for a project team
 

@@ -309,7 +309,7 @@ export function condensePortal({ project, agent, results }) {
   const refused = results.filter((r) => r.needsRunAs);
   if (refused.length) {
     gaps.unshift(
-      `${portal} refused ${refused.map((r) => r.action).join(", ")} for ${project.superMemoryRunAs ? project.superMemoryRunAs : "the connecting key alone"}. Set "Super memory runs as" to an admin's email (for HRMS: a university-wide HR admin) on the super-memory card.`,
+      `${portal} refused ${refused.map((r) => r.action).join(", ")} for ${project.superMemoryRunAs ? project.superMemoryRunAs : "a call that names nobody"}. Set "Super memory runs as" to an admin's email (for HRMS: a university-wide HR admin) on the super-memory card.`,
     );
   }
   for (const m of mem) gaps.push(...m.gaps.map((g) => `portal reports: ${g}`));

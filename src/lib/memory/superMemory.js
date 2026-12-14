@@ -86,7 +86,7 @@ async function fetchAction(project, action, { refresh = false } = {}) {
       maxBytes: CALL_MAX_BYTES,
     });
     const data = parseBody(res);
-    if (res.status === 403 || (res.status === 400 && !project.superMemoryRunAs && project.delegated)) {
+    if (res.status === 403 || (res.status === 400 && !project.superMemoryRunAs)) {
       const why = typeof data?.error === "string" ? data.error : typeof data?.error?.message === "string" ? data.error.message : "";
       return { action: action.id, ok: false, needsRunAs: true, error: clean(`HTTP ${res.status}${why ? `: ${why}` : ""}`).slice(0, 300) };
     }

@@ -312,7 +312,7 @@ export default function ProjectsSection({ initialProjects, isAdmin, canStoreKeys
 export const PROJECT_PRESETS = portalPresets();
 
 function ConnectForm({ onCancel, onConnected }) {
-  const [form, setForm] = useState({ name: "", baseUrl: "https://", key: "", delegated: false, portalAgentId: null });
+  const [form, setForm] = useState({ name: "", baseUrl: "https://", key: "", delegated: true, portalAgentId: null });
   const [errors, setErrors] = useState({});
   const [state, setState] = useState({ state: "idle" });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -322,7 +322,7 @@ function ConnectForm({ onCancel, onConnected }) {
     setErrors({});
     // Keep the chosen agent's stable id with the connection so Agent Network and
     // NEXUS recognise it even if the plugin is later renamed.
-    setForm((f) => ({ ...f, name: pr.name, baseUrl: pr.baseUrl, delegated: pr.delegated, portalAgentId: pr.portalAgentId }));
+    setForm((f) => ({ ...f, name: pr.name, baseUrl: pr.baseUrl, delegated: true, portalAgentId: pr.portalAgentId }));
   };
 
   async function submit(e) {
@@ -397,21 +397,10 @@ function ConnectForm({ onCancel, onConnected }) {
               onChange={set("key")}
             />
           </Field>
-          <label className="flex items-start gap-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 accent-brand-500"
-              checked={form.delegated}
-              onChange={(e) => setForm((f) => ({ ...f, delegated: e.target.checked }))}
-            />
-            <span>
-              <span className="font-medium text-ink">This project acts as the signed-in user</span>
-              <span className="block text-xs text-slate-500">
-                Every call sends the agent owner&apos;s email, and the project allows only what that person may do there. Use it
-                when the project supports it (for example ATLAS Procurement). Emails must be the same in both apps.
-              </span>
-            </span>
-          </label>
+          <p className="text-xs text-slate-500">
+            Every call sends the signed-in user&apos;s email, and the project allows only what that person may do there. Emails
+            must be the same in both apps.
+          </p>
           {state.state === "error" && (
             <Alert tone="error" title="Not connected">
               {state.message}

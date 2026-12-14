@@ -196,7 +196,7 @@ export async function connectProject(actor, { name, baseUrl, key, delegated = fa
       name: n,
       baseUrl: url,
       enabled: true,
-      delegated: delegated === true,
+      delegated: true, // every project acts as the named user (owner rule, Dec 2026)
       // Stable agent identity from the Connect form preset; survives renames.
       portalAgentId: isPortalAgentId(portalAgentId) ? portalAgentId : null,
       keyBox,
@@ -270,7 +270,7 @@ export async function updateProject(actor, id, { name, enabled, key, delegated, 
     ...keyPatch,
     ...(n ? { name: n } : {}),
     ...(typeof enabled === "boolean" ? { enabled } : {}),
-    ...(typeof delegated === "boolean" ? { delegated } : {}),
+    delegated: true, // no longer switchable: calls always name the user
     // Allow an admin to set/correct the stable agent identity without reconnecting.
     ...(portalAgentId !== undefined ? { portalAgentId: isPortalAgentId(portalAgentId) ? portalAgentId : null } : {}),
     updatedAt: new Date().toISOString(),

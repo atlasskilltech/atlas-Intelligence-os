@@ -133,7 +133,7 @@ test("calls carry the owner's email; a per-user 403 doesn't break the project", 
     /refused "draft_purchase_request" for staff@example\.edu: Quantity above your limit/,
   );
   await assert.rejects(conn.callAction({ projectId: "atlas_procurement", actionId: "search_products", tool: "read", params: { q: "x" }, run: { ownerEmail: "stranger@example.edu" } }), /refused stranger@example\.edu/);
-  await assert.rejects(conn.callAction({ projectId: "atlas_procurement", actionId: "search_products", tool: "read", params: { q: "x" } }), /acts as the signed-in user, but this agent's owner has no email/);
+  await assert.rejects(conn.callAction({ projectId: "atlas_procurement", actionId: "search_products", tool: "read", params: { q: "x" } }), /only works for a named person, but no signed-in user is known/);
   assert.equal((await repo.getProject("atlas_procurement")).status, "connected", "per-user refusals never mark the project as broken");
 });
 
