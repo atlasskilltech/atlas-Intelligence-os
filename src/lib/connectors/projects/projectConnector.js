@@ -129,6 +129,29 @@ export function wrongAgentHint(actionId, project, allowedActions = []) {
   return ` ${actionId} is ${other.persona}'s (${other.portal}); ${project.name}'s agent is ${mine.persona}${ok ? `: use ${want}` : ""}.`;
 }
 
+/**
+ * The allowed action a near-miss id stands for, or null: a case / dash variant of
+ * an allowed id, or a generic portal-agent action ("brain", "ask",
+ * "procurement_brain") → this project's branded one ("orin_brain"). Another
+ * portal agent's branded id is not remapped (wrongAgentHint explains it). Pure.
+ */
+export function resolveActionAlias(actionId, project, allowedActions = []) {
+  const ids = allowedActions.map((a) => a.id);
+  const key = String(actionId || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (ids.includes(key)) return key;
+  if (portalAgentByAction(key)) return null;
+  const mine = portalAgentFor(project);
+  if (!mine) return null;
+  const kinds = { ask: "ask", brain: "brain", memory: "memory", activity: "activity", snapshot: "brain" };
+  const prefixes = ["", `${mine.id}_`, `${mine.persona.toLowerCase()}_`, "portal_", "agent_", "project_"];
+  for (const [word, kind] of Object.entries(kinds)) {
+    if (!prefixes.some((pre) => key === `${pre}${word}`) && key !== `${word}_${mine.persona.toLowerCase()}`) continue;
+    const want = mine[`${kind}Action`];
+    return want && ids.includes(want) ? want : null;
+  }
+  return null;
+}
+
 export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false }) {
   let p;
   try {
@@ -145,11 +168,12 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
 
   const allowed = await actionsFor(p, email);
   if (allowed.refused) throw new Error(`${allowed.refused} Ask the ${p.name} administrator for access.`);
-  const action = allowed.actions.find((a) => a.id === actionId);
+  const action = allowed.actions.find((a) => a.id === actionId) || allowed.actions.find((a) => a.id === resolveActionAlias(actionId, p, allowed.actions));
   if (!action) {
     const who = allowed.source === "user" ? ` for ${email}` : "";
     throw new Error(`"${actionId}" is not allowed in ${p.name}${who}.${wrongAgentHint(actionId, p, allowed.actions)} Allowed: ${allowed.actions.map((a) => a.id).join(", ") || "none"}.`);
   }
+  actionId = action.id;
   if (tool === "read" && action.risk !== "read") throw new Error(`"${actionId}" changes data. Use atlas_project.write for it.`);
   if (tool === "write" && action.risk === "read") throw new Error(`"${actionId}" only reads data. Use atlas_project.read for it.`);
 

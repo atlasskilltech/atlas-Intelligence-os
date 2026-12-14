@@ -164,11 +164,82 @@ export function normaliseDate(v) {
   return t;
 }
 
+// Names models often use for a documented parameter ("from" for from_date, "q" for text, ...).
+const PARAM_SYNONYMS = {
+  from: ["from_date", "date_from", "start_date", "since"],
+  start: ["from_date", "date_from", "start_date", "since"],
+  to: ["to_date", "date_to", "end_date", "until"],
+  end: ["to_date", "date_to", "end_date", "until"],
+  q: ["text", "query", "search", "q"],
+  query: ["text", "q", "search"],
+  search: ["text", "q", "query"],
+  keyword: ["text", "q", "query", "search"],
+  max: ["limit"],
+  count: ["limit"],
+  top: ["limit"],
+  page_size: ["limit"],
+  per_page: ["limit"],
+  order: ["sort"],
+  order_by: ["sort"],
+  sort_by: ["sort"],
+  sort_order: ["sort"],
+};
+
+/**
+ * The documented parameter an unknown name stands for, or null: a known synonym
+ * ("from" → "from_date"), else the one parameter named "<k>_…" / "…_<k>". Pure.
+ */
+export function resolveParamName(k, names) {
+  const key = String(k).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (names.includes(key)) return key;
+  const syn = (PARAM_SYNONYMS[key] || []).find((n) => names.includes(n));
+  if (syn) return syn;
+  const near = names.filter((n) => n.startsWith(`${key}_`) || n.endsWith(`_${key}`));
+  return near.length === 1 ? near[0] : null;
+}
+
+// Values models often send for a sort / order enum.
+const ENUM_SYNONYMS = {
+  newest: ["desc", "latest", "recent", "new", "newest_first", "created_desc", "date_desc", "created_at_desc", "most_recent"],
+  latest: ["desc", "newest", "recent", "created_desc", "date_desc", "created_at_desc", "most_recent"],
+  oldest: ["asc", "earliest", "old", "oldest_first", "created_asc", "date_asc", "created_at_asc"],
+  earliest: ["asc", "oldest", "created_asc", "date_asc", "created_at_asc"],
+  amount_high: ["amount_desc", "highest", "highest_amount", "value_desc", "total_desc", "price_desc"],
+  amount_low: ["amount_asc", "lowest", "lowest_amount", "value_asc", "total_asc", "price_asc"],
+};
+
+/** The allowed enum value a model's variant means ("Down" → "down", "created_desc" → "newest"), or undefined. Pure. */
+export function resolveEnumValue(v, allowed) {
+  const raw = String(v).trim();
+  const exact = allowed.find((e) => e.toLowerCase() === raw.toLowerCase());
+  if (exact !== undefined) return exact;
+  const key = raw.toLowerCase().replace(/[\s-]+/g, "_");
+  const flat = allowed.find((e) => e.toLowerCase().replace(/[\s-]+/g, "_") === key);
+  if (flat !== undefined) return flat;
+  const syn = allowed.filter((e) => (ENUM_SYNONYMS[e.toLowerCase()] || []).includes(key));
+  return syn.length === 1 ? syn[0] : undefined;
+}
+
+/** The documented maximum of a number parameter ("… (default 10, max 50)"), or null. Pure. */
+export function documentedMax(description) {
+  const m = /\b(?:max(?:imum)?|at most|up to|<=)\s*:?\s*(\d+)\b/i.exec(String(description || ""));
+  return m ? Number(m[1]) : null;
+}
+
 export function checkParams(action, params) {
   if (params == null) params = {};
   if (typeof params !== "object" || Array.isArray(params)) throw new Error("params must be an object.");
   const out = { path: {}, query: {}, body: {} };
   const byName = new Map(action.params.map((p) => [p.name, p]));
+  // A near-miss name ("from" for from_date) is moved to the documented one, unless that is also given.
+  const names = action.params.map((p) => p.name);
+  const given = {};
+  for (const [k, v] of Object.entries(params)) {
+    const name = byName.has(k) ? k : resolveParamName(k, names);
+    if (name && name !== k && (Object.hasOwn(params, name) || Object.hasOwn(given, name))) continue;
+    given[name || k] = v;
+  }
+  params = given;
   for (const k of Object.keys(params)) {
     if (!byName.has(k)) {
       throw new Error(`Unknown parameter "${k}" for ${action.id}. Allowed: ${action.params.map((p) => p.name).join(", ") || "none"}.`);
@@ -186,6 +257,9 @@ export function checkParams(action, params) {
         throw new Error(`"${p.name}" must be ${p.type === "integer" ? "a whole number" : "a number"}.`);
       }
       v = n;
+      // Over the documented cap ("max 50"): use the cap rather than fail the call.
+      const max = documentedMax(p.description);
+      if (max != null && v > max) v = max;
     } else if (p.type === "boolean") {
       if (v === "true" || v === "false") v = v === "true";
       if (typeof v !== "boolean") throw new Error(`"${p.name}" must be true or false.`);
@@ -197,8 +271,8 @@ export function checkParams(action, params) {
     }
     if (typeof v === "string" && /YYYY-MM-DD/.test(p.description || "")) v = normaliseDate(v);
     if (p.enum && !p.enum.includes(String(v))) {
-      // Models often send "Down" or " down ": accept a case / space variant of an allowed value.
-      const hit = p.enum.find((e) => e.toLowerCase() === String(v).trim().toLowerCase());
+      // Models often send "Down", " down " or "desc": accept a case / space variant or a common synonym.
+      const hit = resolveEnumValue(v, p.enum);
       if (hit === undefined) throw new Error(`"${p.name}" must be one of: ${p.enum.join(", ")}.`);
       v = hit;
     }
