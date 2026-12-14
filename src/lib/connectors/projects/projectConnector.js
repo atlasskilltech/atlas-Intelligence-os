@@ -141,15 +141,35 @@ export function resolveActionAlias(actionId, project, allowedActions = []) {
   if (ids.includes(key)) return key;
   if (portalAgentByAction(key)) return null;
   const mine = portalAgentFor(project);
-  if (!mine) return null;
-  const kinds = { ask: "ask", brain: "brain", memory: "memory", activity: "activity", snapshot: "brain" };
-  const prefixes = ["", `${mine.id}_`, `${mine.persona.toLowerCase()}_`, "portal_", "agent_", "project_"];
-  for (const [word, kind] of Object.entries(kinds)) {
-    if (!prefixes.some((pre) => key === `${pre}${word}`) && key !== `${word}_${mine.persona.toLowerCase()}`) continue;
-    const want = mine[`${kind}Action`];
-    return want && ids.includes(want) ? want : null;
+  if (mine) {
+    const kinds = { ask: "ask", brain: "brain", memory: "memory", activity: "activity", snapshot: "brain" };
+    const prefixes = ["", `${mine.id}_`, `${mine.persona.toLowerCase()}_`, "portal_", "agent_", "project_"];
+    for (const [word, kind] of Object.entries(kinds)) {
+      if (!prefixes.some((pre) => key === `${pre}${word}`) && key !== `${word}_${mine.persona.toLowerCase()}`) continue;
+      const want = mine[`${kind}Action`];
+      return want && ids.includes(want) ? want : null;
+    }
   }
-  return null;
+  return listActionFor(key, allowedActions);
+}
+
+// First words that mean "change something": such a guess is never mapped to a read action.
+const WRITE_VERBS = new Set(["create", "add", "new", "approve", "reject", "delete", "remove", "update", "edit", "cancel", "submit", "send", "raise", "draft", "set", "close", "assign", "post", "make"]);
+
+/**
+ * A data name used as an action ("purchase_requests", "list_requests",
+ * "all_requests") → the one read action that searches / lists that noun
+ * ("search_requests"), or null when none or several fit. Pure.
+ */
+export function listActionFor(key, allowedActions = []) {
+  const words = String(key || "").split("_").filter(Boolean);
+  if (!words.length || WRITE_VERBS.has(words[0])) return null;
+  const noun = words[words.length - 1];
+  if (noun.length < 4) return null;
+  const nouns = noun.endsWith("s") ? [noun, noun.slice(0, -1)] : [noun, `${noun}s`];
+  const want = new Set(["search", "list", "find"].flatMap((v) => nouns.map((n) => `${v}_${n}`)));
+  const hits = allowedActions.filter((a) => want.has(a.id) && (a.risk || "read") === "read");
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false }) {

@@ -297,3 +297,23 @@ test("generic portal-agent action ids resolve to the project's own (brain → or
   assert.equal(conn.resolveActionAlias("nova_brain", p, allowed), null); // another agent's: hint, no remap
   assert.equal(conn.resolveActionAlias("delete_everything", p, allowed), null);
 });
+
+test("a data name used as an action resolves to its one search / list read action", () => {
+  const p = { id: "proc", name: "ATLAS Procurement", portalAgentId: "procurement" };
+  const allowed = [
+    { id: "search_requests", risk: "read" },
+    { id: "list_suppliers", risk: "read" },
+    { id: "get_purchase_order", risk: "read" },
+    { id: "draft_purchase_request", risk: "write" },
+  ];
+  assert.equal(conn.resolveActionAlias("purchase_requests", p, allowed), "search_requests");
+  assert.equal(conn.resolveActionAlias("list_requests", p, allowed), "search_requests");
+  assert.equal(conn.resolveActionAlias("purchase_request", p, allowed), "search_requests");
+  assert.equal(conn.resolveActionAlias("suppliers", p, allowed), "list_suppliers");
+  // A change-verb guess is never mapped to a read, and nothing is invented.
+  assert.equal(conn.resolveActionAlias("approve_requests", p, allowed), null);
+  assert.equal(conn.resolveActionAlias("create_purchase_requests", p, allowed), null);
+  assert.equal(conn.resolveActionAlias("purchase_orders", p, allowed), null);
+  // Works for projects without a portal agent too.
+  assert.equal(conn.resolveActionAlias("all_requests", { id: "x", name: "Other" }, allowed), "search_requests");
+});
