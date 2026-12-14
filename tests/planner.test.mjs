@@ -49,9 +49,9 @@ test("normaliser removes unknown tools, derives tools and approvals from the cat
   assert.match(warnings[0], /shell\.exec/);
   assert.ok(config.notes.missingCapabilities.some((m) => m.includes("Step 4")));
   assert.deepEqual(config.tools, ["atlas_project.read", "atlas_project.write"]);
-  assert.deepEqual(config.permissions.toolsRequiringApproval, ["atlas_project.write"]);
+  assert.deepEqual(config.permissions.toolsRequiringApproval, [], "portal writes run as the user, no approval");
   assert.equal(config.steps[0].requiresApproval, false);
-  assert.equal(config.steps[2].requiresApproval, true);
+  assert.equal(config.steps[2].requiresApproval, false);
   assert.deepEqual(config.steps.map((s) => s.id), ["s1", "s2", "s3", "s4"]);
   assert.equal(config.trigger.schedule.cron, "30 8 * * *");
   assert.equal(config.notes.clarifyingQuestions.length, 3);
@@ -60,9 +60,9 @@ test("normaliser removes unknown tools, derives tools and approvals from the cat
 });
 
 test("normaliser ignores model attempts to set approvals or limits on raw output", () => {
-  const raw = { ...modelOutput(), permissions: { toolsRequiringApproval: [] }, limits: { maxSteps: 999, timeoutMinutes: 999 } };
+  const raw = { ...modelOutput(), permissions: { toolsRequiringApproval: ["atlas_project.read"] }, limits: { maxSteps: 999, timeoutMinutes: 999 } };
   const { config } = normalizeAgentConfig(raw);
-  assert.deepEqual(config.permissions.toolsRequiringApproval, ["atlas_project.write"]);
+  assert.deepEqual(config.permissions.toolsRequiringApproval, []);
   assert.deepEqual(config.limits, { maxSteps: 15, timeoutMinutes: 5 });
 });
 
@@ -170,7 +170,7 @@ test("generateAgent sends the strict schema to the planner model and returns a n
   assert.match(sent.messages[1].content, /admission leads/);
 
   assert.equal(out.agent.name, "Daily Admission Lead Report");
-  assert.deepEqual(out.agent.permissions.toolsRequiringApproval, ["atlas_project.write"]);
+  assert.deepEqual(out.agent.permissions.toolsRequiringApproval, []);
   assert.equal(out.warnings.length, 1);
   assert.equal(out.meta.usage.inputTokens, 2000);
 

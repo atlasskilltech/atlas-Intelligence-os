@@ -14,6 +14,23 @@ const runs = await import("../src/lib/runs/runRepo.js");
 const { BUILTIN_TOOLS } = await import("../src/lib/tools/builtins.js");
 const { validateArgs } = await import("../src/lib/tools/argsValidator.js");
 const { runSystemPrompt } = await import("../src/lib/engine/prompt.js");
+const { getTool } = await import("../src/lib/catalog/toolCatalog.js");
+
+/**
+ * Portal writes run straight away (atlas_project.write carries approval:false),
+ * so no shipped tool pauses today. The approval machinery is still exercised by
+ * switching approval on for the write tool inside one test.
+ */
+async function withApproval(fn) {
+  const t = getTool("atlas_project.write");
+  const was = t.approval;
+  t.approval = true;
+  try {
+    return await fn();
+  } finally {
+    t.approval = was;
+  }
+}
 
 const actor = { id: "local-user", name: "Tester", role: "admin" };
 
@@ -146,7 +163,29 @@ test("test runs simulate write actions instead of performing them", async () => 
   assert.ok(r.events.some((e) => e.type === "tool_simulated"));
 });
 
-test("live run pauses for approval; approve executes the action, reject tells the model", async () => {
+test("live run: a portal write runs straight away as the user (no approval step)", async () => {
+  writeCalls.length = 0;
+  const agent = await makeAgent();
+  assert.deepEqual(agent.config.permissions.toolsRequiringApproval, []);
+  const run = await engine.startRun(actor, agent.id, { mode: "live" });
+  await engine.executeRun(run.id, deps(fakeModel([callTool("atlas_project__write", { leadId: "L7", status: "won" }), { text: "done" }])));
+  const r = await runs.loadRun(run.id);
+  assert.equal(r.status, "succeeded");
+  assert.equal(r.pendingApproval ?? null, null);
+  assert.deepEqual(writeCalls, [{ leadId: "L7", status: "won" }]);
+});
+
+test("an agent saved while the write tool still needed approval no longer pauses", async () => {
+  writeCalls.length = 0;
+  const agent = await withApproval(() => makeAgent());
+  assert.deepEqual(agent.config.permissions.toolsRequiringApproval, ["atlas_project.write"]); // the old saved shape
+  const run = await engine.startRun(actor, agent.id, { mode: "live" });
+  await engine.executeRun(run.id, deps(fakeModel([callTool("atlas_project__write", { leadId: "L8", status: "won" }), { text: "done" }])));
+  assert.equal((await runs.loadRun(run.id)).status, "succeeded");
+  assert.equal(writeCalls.length, 1);
+});
+
+test("live run pauses for approval; approve executes the action, reject tells the model", () => withApproval(async () => {
   writeCalls.length = 0;
   notes.length = 0;
   const agent = await makeAgent();
@@ -181,7 +220,7 @@ test("live run pauses for approval; approve executes the action, reject tells th
   assert.equal(r.status, "succeeded");
   assert.equal(writeCalls.length, 1);
   assert.match(m3.calls[0].messages.at(-1).content, /rejected this action: \\"wrong lead\\"/);
-});
+}));
 
 test("pre-approved tools run without asking", async () => {
   writeCalls.length = 0;
@@ -256,7 +295,7 @@ test("AI failure fails the run with a clear error and secrets are redacted from 
   assert.ok(!JSON.stringify(r.events).includes(process.env.OPENAI_API_KEY));
 });
 
-test("cancel stops a waiting run; stale runs are marked interrupted", async () => {
+test("cancel stops a waiting run; stale runs are marked interrupted", () => withApproval(async () => {
   const agent = await makeAgent();
   let run = await engine.startRun(actor, agent.id, { mode: "live" });
   await engine.executeRun(run.id, deps(fakeModel([callTool("atlas_project__write", { leadId: "L1", status: "won" })])));
@@ -270,7 +309,7 @@ test("cancel stops a waiting run; stale runs are marked interrupted", async () =
   const r = await engine.reconcileStale(run.id, later);
   assert.equal(r.status, "failed");
   assert.match(r.error, /Interrupted/);
-});
+}));
 
 test("a run cancelled mid-flight is not overwritten by the engine", async () => {
   const agent = await makeAgent();

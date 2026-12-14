@@ -28,16 +28,17 @@ const draft = (over = {}) => ({
 });
 
 // ---------- approvals ----------
-test("approvals are computed from tool risk; pre-approval only for write/send tools the agent uses", () => {
+test("approvals are computed from the catalog: portal writes need none (they run as the user)", () => {
   const { config } = normalizeAgentConfig(
     draft({ permissions: { preApproved: ["atlas_project.write", "atlas_project.read", "unknown.tool", "nope"] } }),
   );
-  assert.deepEqual(config.permissions.preApproved, ["atlas_project.write"]); // read tool, unused tool, unknown tool dropped
+  // Nothing asks for approval any more, so nothing is left to pre-approve.
+  assert.deepEqual(config.permissions.preApproved, []);
   assert.deepEqual(config.permissions.toolsRequiringApproval, []);
   assert.deepEqual(config.steps.map((s) => s.requiresApproval), [false, false]);
-  // A client cannot shrink the approval list directly.
-  const forged = normalizeAgentConfig(draft({ permissions: { toolsRequiringApproval: [] } })).config;
-  assert.deepEqual(forged.permissions.toolsRequiringApproval, ["atlas_project.write"]);
+  // A client cannot grow the approval list either: it is always derived.
+  const forged = normalizeAgentConfig(draft({ permissions: { toolsRequiringApproval: ["atlas_project.read"] } })).config;
+  assert.deepEqual(forged.permissions.toolsRequiringApproval, []);
   assert.equal(canPreApprove("atlas_project.write"), true);
   assert.equal(canPreApprove("atlas_project.read"), false);
 });

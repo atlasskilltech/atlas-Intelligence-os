@@ -208,7 +208,7 @@ The other direction: a project can list the IntelligenceOS agents that use it. T
 ## 4. What IntelligenceOS enforces anyway
 
 - Agents can call only actions in the manifest, with only the listed parameters (types and enums checked).
-- `POST` actions are always treated as "write": the agent's owner must approve each one; test runs only simulate them.
+- `POST` actions are always treated as "write". They run straight away, as the named user, with only that user's own permissions in the portal (no approval step in IntelligenceOS or in the portal). Test runs only simulate them.
 - `destructive` actions are never imported.
 - The key is stored encrypted, never shown again (only its last 4 characters) and never sent to the AI.
 - If the project answers 401, the connection is marked "Needs attention" and agents stop using it.

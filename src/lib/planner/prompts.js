@@ -1,4 +1,4 @@
-import { CONNECTORS, RISK_LEVELS } from "../catalog/toolCatalog.js";
+import { CONNECTORS, needsApproval } from "../catalog/toolCatalog.js";
 import { DEFAULT_TIMEZONE } from "../agents/schedule.js";
 import { PORTAL_AGENTS, portalAgentsSummary } from "../portals/portalAgents.js";
 
@@ -6,7 +6,7 @@ import { PORTAL_AGENTS, portalAgentsSummary } from "../portals/portalAgents.js";
 export function catalogText() {
   return CONNECTORS.map((c) => {
     const actions = c.actions
-      .map((a) => `  - ${c.id}.${a.id} [${a.risk}${RISK_LEVELS[a.risk].approval ? ", needs approval" : ""}]: ${a.description}`)
+      .map((a) => `  - ${c.id}.${a.id} [${a.risk}${needsApproval(a) ? ", needs approval" : ""}]: ${a.description}`)
       .join("\n");
     return `${c.name} — ${c.description}\n${actions}`;
   }).join("\n\n");

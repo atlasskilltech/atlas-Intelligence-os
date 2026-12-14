@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { readJson, updateJson } from "../storage/jsonFile.js";
 import { draftErrors, normalizeAgentConfig, validateAgentConfig } from "./agentConfig.js";
+import { getTool, needsApproval } from "../catalog/toolCatalog.js";
 
 /**
  * Agent repository — the ONLY module that reads or writes stored agents.
@@ -89,7 +90,7 @@ export function summarize(rec) {
     trigger: c.trigger,
     stepCount: c.steps.length,
     tools: c.tools,
-    approvals: c.permissions.toolsRequiringApproval.length,
+    approvals: c.permissions.toolsRequiringApproval.filter((id) => needsApproval(getTool(id))).length,
     connectors: c.connectors?.projects || [],
     ownerId: rec.ownerId,
     ownerEmail: rec.ownerEmail ?? null,

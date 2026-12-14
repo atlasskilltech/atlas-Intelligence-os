@@ -144,7 +144,7 @@ See `docs/ATLAS_PORTAL_AGENTS.md`.
 manifest (cached 10 min) so the planner and the run only offer what the owner may do there; the
 project re-checks every call. Responses with `draft_url` / `confirm_url` (own https site only)
 become buttons on the run page, because the person finishes the action inside the project. The project
-decides what a key may do; IntelligenceOS adds its own rules (approval for writes, no deletes).
+decides what a key may do; IntelligenceOS adds its own rules (always a named user, no deletes; portal writes run straight away as that user, the portal enforces their permissions).
 
 ATLAS internal apps are connected in this order of preference:
 

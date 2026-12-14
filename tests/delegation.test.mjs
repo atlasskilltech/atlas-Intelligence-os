@@ -176,7 +176,7 @@ const call = (name, args) => ({ toolCalls: [{ id: `c_${Math.random().toString(36
 const notes = [];
 const deps = (m) => ({ callModel: m, executors: EXECUTORS, notify: async (n) => notes.push(n) });
 
-test("engine: staff agent drafts a PR as its owner → approval → draft link button + notification", async () => {
+test("engine: staff agent drafts a PR as its owner straight away → draft link button + notification", async () => {
   const agent = await agents.createAgent(
     staff,
     {
@@ -198,15 +198,10 @@ test("engine: staff agent drafts a PR as its owner → approval → draft link b
   ]);
   const run = await engine.startRun(staff, agent.id, { mode: "live" });
   assert.equal(run.ownerEmail, "staff@example.edu");
+  // No approval step: the portal runs it as the owner, with the owner's own permissions.
   await engine.executeRun(run.id, deps(model));
-  assert.equal((await runs.loadRun(run.id)).status, "waiting_approval");
   assert.match(model.calls[0].descriptions, /draft_purchase_request/);
   assert.doesNotMatch(model.calls[0].descriptions, /propose_decision/, "the agent only sees its owner's actions");
-
-  // someone else can't approve it; the owner can
-  await assert.rejects(engine.decideApproval(hod, run.id, { decision: "approve" }), (e) => e instanceof runs.RunNotFound);
-  await engine.decideApproval(staff, run.id, { decision: "approve" });
-  await engine.executeRun(run.id, deps(model));
 
   const done = await runs.loadRun(run.id);
   assert.equal(done.status, "succeeded", done.error);

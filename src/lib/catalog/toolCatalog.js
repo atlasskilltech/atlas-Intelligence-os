@@ -24,6 +24,18 @@ export const RISK_LEVELS = {
   destructive: { label: "Destructive", tone: "danger", approval: true },
 };
 
+/**
+ * Does running this action pause for approval? An action may opt out with
+ * `approval: false` (atlas_project.write: the portal runs it as the signed-in
+ * user and enforces that user's own permissions, so there is nothing to approve).
+ * Its risk level still says it changes data (test runs still dry-run it).
+ */
+export function needsApproval(action) {
+  if (!action) return false;
+  if (typeof action.approval === "boolean") return action.approval;
+  return RISK_LEVELS[action.risk]?.approval === true;
+}
+
 export const CONNECTORS = [
   {
     id: "report",
@@ -63,7 +75,7 @@ export const CONNECTORS = [
     availableIn: 7,
     actions: [
       { id: "read", name: "Read from project", risk: "read", description: "Run a read-only action that a connected ATLAS project allows, e.g. search leads or get a report." },
-      { id: "write", name: "Change data in project", risk: "write", description: "Run an action that changes data in a connected ATLAS project, e.g. add a note or update a status." },
+      { id: "write", name: "Change data in project", risk: "write", approval: false, description: "Run an action that changes data in a connected ATLAS project, e.g. add a note or update a status. Runs at once as the signed-in user, with only that user's own permissions in the portal (no approval step)." },
     ],
   },
 ];
@@ -78,7 +90,7 @@ export const TOOLS = CONNECTORS.flatMap((c) =>
     connectorName: c.name,
     category: c.category,
     availableIn: c.availableIn,
-    requiresApproval: RISK_LEVELS[a.risk].approval,
+    requiresApproval: needsApproval(a),
   })),
 );
 

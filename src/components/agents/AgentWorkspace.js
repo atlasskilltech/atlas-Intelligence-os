@@ -10,7 +10,7 @@ import { Alert, Spinner } from "@/components/ui/States";
 import { cn } from "@/components/ui/cn";
 import { EMAIL_TOOL, LIMITS, agentWantsEmail, canPreApprove, draftErrors, normalizeAgentConfig } from "@/lib/agents/agentConfig";
 import { describeTrigger } from "@/lib/agents/schedule";
-import { RISK_LEVELS, getTool, isToolAvailable } from "@/lib/catalog/toolCatalog";
+import { getTool, isToolAvailable, needsApproval } from "@/lib/catalog/toolCatalog";
 import AgentConnectors, { usesProjects } from "./AgentConnectors";
 import ConnectorPicker from "./ConnectorPicker";
 import StepsEditor, { newStepKey } from "./StepsEditor";
@@ -138,7 +138,7 @@ function RefinePanel({ history, busy, onSend, text, setText, inputRef }) {
 
 /** Per-tool approval switches + run limits. Destructive tools always ask; read/internal tools never do. */
 function PermissionsEditor({ draft, derived, set }) {
-  const needs = derived.tools.filter((id) => RISK_LEVELS[getTool(id).risk].approval);
+  const needs = derived.tools.filter((id) => needsApproval(getTool(id)));
   const pre = derived.permissions.preApproved;
   const toggle = (id, ask) => {
     const next = ask ? pre.filter((x) => x !== id) : [...new Set([...pre, id])];

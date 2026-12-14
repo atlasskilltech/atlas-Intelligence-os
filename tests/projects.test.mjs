@@ -172,7 +172,7 @@ function fakeModel(replies) {
 const call = (name, args) => ({ toolCalls: [{ id: `c_${Math.random().toString(36).slice(2, 8)}`, name, arguments: args }] });
 const deps = (model) => ({ callModel: model, executors: EXECUTORS, notify: async () => {} });
 
-test("engine: agent reads the CRM, then a status change waits for approval and is applied", async () => {
+test("engine: agent reads the CRM, then a status change is applied straight away as the user", async () => {
   const agent = await agents.createAgent(
     admin,
     {
@@ -194,13 +194,9 @@ test("engine: agent reads the CRM, then a status change waits for approval and i
   ]);
   const run = await engine.startRun(admin, agent.id, { mode: "live" });
   await engine.executeRun(run.id, deps(model));
-  let r = await runs.loadRun(run.id);
-  assert.equal(r.status, "waiting_approval");
-  assert.equal(api.db.leads.find((l) => l.id === "L103").status, "new", "nothing changed before approval");
+  const r = await runs.loadRun(run.id);
   assert.match(model.calls[0].descriptions.join("\n"), /action "update_lead_status"/);
-  await engine.decideApproval(admin, run.id, { decision: "approve" });
-  await engine.executeRun(run.id, deps(model));
-  r = await runs.loadRun(run.id);
+  assert.equal(r.pendingApproval ?? null, null, "no approval step");
   assert.equal(r.status, "succeeded", r.error);
   assert.equal(api.db.leads.find((l) => l.id === "L103").status, "contacted");
   assert.ok(!JSON.stringify(r).includes(rw.key), "key never stored in the run");

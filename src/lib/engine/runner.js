@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { getAgent } from "../agents/agentRepo.js";
-import { getTool } from "../catalog/toolCatalog.js";
+import { getTool, needsApproval } from "../catalog/toolCatalog.js";
 import { callModel as realCallModel } from "../ai/index.js";
 import { getSecretValues } from "../config/env.js";
 import { addNotification } from "../notifications/notificationRepo.js";
@@ -377,7 +377,10 @@ async function handleToolCall(run, call, deps, reasonText, executable = (id) => 
     return false;
   }
 
-  if (run.config.permissions.toolsRequiringApproval.includes(toolId)) {
+  // Asked of the live catalogue as well as the saved config: an agent saved while
+  // a tool still needed approval (atlas_project.write, before portal writes ran
+  // straight away as the signed-in user) must not keep pausing for ever.
+  if (needsApproval(tool) && run.config.permissions.toolsRequiringApproval.includes(toolId)) {
     run.pendingApproval = {
       id: `ap_${randomBytes(6).toString("hex")}`,
       toolId,

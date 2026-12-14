@@ -65,9 +65,7 @@ Agents never receive applicants' email or phone.
    - Reads run for real.
    - Write steps are only simulated in a test, so no draft is created.
    - Then run **Live**, or switch the schedule on.
-4. Draft agents: IntelligenceOS asks you to approve each write step. The run page then shows **Open draft in
-   ATLAS Dashboard**. Nothing changes until someone with the permission confirms it under **Agent Drafts**
-   on the dashboard.
+4. Write steps run straight away as you (no approval step), with only your own permissions in ATLAS Dashboard.
 
 ## 4. If something is missing
 

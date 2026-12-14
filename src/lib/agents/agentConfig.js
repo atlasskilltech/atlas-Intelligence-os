@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RISK_LEVELS, TOOL_IDS, getTool } from "../catalog/toolCatalog.js";
+import { TOOL_IDS, getTool, needsApproval } from "../catalog/toolCatalog.js";
 import { DAYS, DEFAULT_TIMEZONE, FREQUENCIES, normalizeSchedule } from "./schedule.js";
 
 /**
@@ -159,7 +159,7 @@ export function canPreApprove(toolId) {
  * agent actually uses whose risk allows it.
  */
 function approvalsFor(tools, preApprovedRaw) {
-  const needs = tools.filter((id) => RISK_LEVELS[getTool(id).risk].approval);
+  const needs = tools.filter((id) => needsApproval(getTool(id)));
   const pre = [...new Set(Array.isArray(preApprovedRaw) ? preApprovedRaw : [])].filter(
     (id) => needs.includes(id) && canPreApprove(id),
   );
@@ -199,7 +199,7 @@ export function normalizeAgentConfig(raw, { prompt = "" } = {}) {
         details: clip(s.details, LIMITS.stepText),
         tool,
         successCriteria: clip(s.successCriteria, LIMITS.stepText),
-        requiresApproval: tool ? RISK_LEVELS[getTool(tool).risk].approval : false,
+        requiresApproval: tool ? needsApproval(getTool(tool)) : false,
       };
     });
 
