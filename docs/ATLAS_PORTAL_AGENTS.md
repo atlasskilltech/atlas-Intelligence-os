@@ -137,8 +137,8 @@ Operator checklist for all ten, with the live health check (`npm run network:che
    to `<url>/intos-agents`, so the portal shows them too.
 5. **Using the agent:** the planner and the Home assistant see the project tagged with its agent.
    A broad question reads `<agent>_brain` first; detail goes to `ask_<agent>` in plain language.
-   Writes are only *proposed*: the answer carries `waiting_for_confirmation[]` and `confirm_url`,
-   which become buttons on the run page — the person confirms inside the portal.
+   Writes run straight away as the named user, with only that user's own permissions in the
+   portal (no confirmation step); the answer lists what was changed and anything refused.
 6. Emails must match in both apps (acting-as-user checks the owner's email on every call).
 
 ## Example chips (recipes)
