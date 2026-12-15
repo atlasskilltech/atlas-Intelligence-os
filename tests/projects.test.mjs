@@ -348,3 +348,16 @@ test("a relative period becomes from / to dates on the person's clock", () => {
   // No from / to dates on the action → still an unknown parameter.
   assert.throws(() => manifest.checkParams({ id: "x", params: [{ name: "text", in: "query", type: "string", description: "" }] }, { period: "today" }, opts), /Unknown parameter "period"/);
 });
+
+test('a tool word sent as the action ("read") unwraps a nested action or explains the mistake', () => {
+  const allowed = [{ id: "orin_brain", risk: "read" }, { id: "search_requests", risk: "read" }];
+  assert.equal(conn.unwrapGenericAction("search_requests", {}, allowed), null);
+  assert.deepEqual(conn.unwrapGenericAction("read", { action: "search_requests", params: { period: "this_month" } }, allowed), {
+    actionId: "search_requests",
+    params: { period: "this_month" },
+  });
+  assert.deepEqual(conn.unwrapGenericAction("Read", { action: "orin_brain", limit: 5 }, allowed), { actionId: "orin_brain", params: { limit: 5 } });
+  assert.deepEqual(conn.unwrapGenericAction("atlas_project.read", { id: "orin_brain" }, allowed), { actionId: "orin_brain", params: {} });
+  assert.throws(() => conn.unwrapGenericAction("read", { question: "PO count?" }, allowed), /"read" is the tool, not an action.*Allowed: orin_brain, search_requests/);
+  assert.throws(() => conn.unwrapGenericAction("read", { action: "delete_all" }, allowed), /is the tool, not an action/);
+});
