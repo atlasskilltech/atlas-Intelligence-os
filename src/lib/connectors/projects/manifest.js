@@ -226,13 +226,95 @@ export function documentedMax(description) {
   return m ? Number(m[1]) : null;
 }
 
-export function checkParams(action, params) {
+// Names models use for a relative date range ("period": "this_month") on an action that takes from / to dates.
+const PERIOD_KEYS = new Set(["period", "date_range", "daterange", "range", "timeframe", "time_frame", "time_period", "time_range", "duration", "window", "when"]);
+
+/** YYYY-MM-DD of `date` on the wall clock of `timeZone` (Asia/Kolkata when invalid). Pure. */
+function ymdIn(date, timeZone) {
+  const fmt = (tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  try {
+    return fmt(timeZone || "Asia/Kolkata");
+  } catch {
+    return fmt("Asia/Kolkata");
+  }
+}
+
+/**
+ * A relative period ("this_month", "today", "last 7 days", "2026-12") as
+ * { from, to } YYYY-MM-DD dates on the person's clock, or null when not
+ * understood. Weeks start on Monday; "this …" ends today. Pure.
+ */
+export function periodRange(value, { timeZone = "Asia/Kolkata", now = new Date() } = {}) {
+  const key = String(value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const [y, m, d] = ymdIn(now instanceof Date ? now : new Date(now), timeZone).split("-").map(Number);
+  const day = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
+  const today = day(y, m, d);
+  const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Monday = 0
+  const month = /^(\d{4})_(\d{2})$/.exec(key);
+  if (month) return { from: day(+month[1], +month[2], 1), to: day(+month[1], +month[2] + 1, 0) };
+  const lastN = /^(?:last|past|previous)_(\d{1,3})_days?$/.exec(key);
+  if (lastN) return { from: day(y, m, d - Number(lastN[1]) + 1), to: today };
+  switch (key) {
+    case "today":
+      return { from: today, to: today };
+    case "yesterday":
+      return { from: day(y, m, d - 1), to: day(y, m, d - 1) };
+    case "this_week":
+    case "current_week":
+    case "week":
+    case "wtd":
+      return { from: day(y, m, d - dow), to: today };
+    case "last_week":
+    case "previous_week":
+      return { from: day(y, m, d - dow - 7), to: day(y, m, d - dow - 1) };
+    case "this_month":
+    case "current_month":
+    case "month":
+    case "mtd":
+    case "month_to_date":
+      return { from: day(y, m, 1), to: today };
+    case "last_month":
+    case "previous_month":
+      return { from: day(y, m - 1, 1), to: day(y, m, 0) };
+    case "this_year":
+    case "current_year":
+    case "year":
+    case "ytd":
+    case "year_to_date":
+      return { from: day(y, 1, 1), to: today };
+    case "last_year":
+    case "previous_year":
+      return { from: day(y - 1, 1, 1), to: day(y - 1, 12, 31) };
+    default:
+      return null;
+  }
+}
+
+/**
+ * `opts.timeZone` / `opts.now`: the acting person's clock, used to turn a
+ * relative "period" into from / to dates.
+ */
+export function checkParams(action, params, opts = {}) {
   if (params == null) params = {};
   if (typeof params !== "object" || Array.isArray(params)) throw new Error("params must be an object.");
   const out = { path: {}, query: {}, body: {} };
   const byName = new Map(action.params.map((p) => [p.name, p]));
-  // A near-miss name ("from" for from_date) is moved to the documented one, unless that is also given.
   const names = action.params.map((p) => p.name);
+  // A relative period on an action with from / to dates becomes those dates, unless they are given.
+  const fromName = resolveParamName("from", names);
+  const toName = resolveParamName("to", names);
+  const periodKey = Object.keys(params).find((k) => !byName.has(k) && PERIOD_KEYS.has(k.toLowerCase()));
+  if (periodKey && fromName && toName && fromName !== toName) {
+    const r = periodRange(params[periodKey], opts);
+    if (!r) {
+      throw new Error(`"${periodKey}": "${params[periodKey]}" is not a period I know. Send ${fromName} and ${toName} (YYYY-MM-DD) instead, or a period like today, this_week, this_month, last_month, last_7_days.`);
+    }
+    params = { ...params };
+    delete params[periodKey];
+    if (params[fromName] == null || params[fromName] === "") params[fromName] = r.from;
+    if (params[toName] == null || params[toName] === "") params[toName] = r.to;
+  }
+  // A near-miss name ("from" for from_date) is moved to the documented one, unless that is also given.
   const given = {};
   for (const [k, v] of Object.entries(params)) {
     const name = byName.has(k) ? k : resolveParamName(k, names);
