@@ -261,6 +261,14 @@ test("wrong portal agent's action → the error names the right one", () => {
   assert.equal(conn.wrongAgentHint("list_tasks", p, []), "");
 });
 
+test("invented action id → the error points at the portal agent's ask action", () => {
+  const p = { id: "proc", name: "ATLAS Procurement", manifest: { actions: [{ id: "ask_orin" }, { id: "orin_brain" }] } };
+  const allowed = [{ id: "ask_orin" }, { id: "orin_brain" }, { id: "search_requests" }];
+  assert.match(conn.unknownActionHint("procurement_monthly_po_count", p, allowed), /no such action.*ask_orin \{"question": "…"\} \(orin_brain is the snapshot\)\./);
+  assert.equal(conn.unknownActionHint("procurement_monthly_po_count", p, [{ id: "search_requests" }]), "");
+  assert.equal(conn.unknownActionHint("nova_brain", p, allowed), "");
+});
+
 test("checkParams: near-miss names, sort synonyms and an over-cap limit are fixed, not refused", () => {
   // The procurement search_requests shape that failed three times in one run.
   const action = {

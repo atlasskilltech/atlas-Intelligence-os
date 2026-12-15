@@ -130,6 +130,21 @@ export function wrongAgentHint(actionId, project, allowedActions = []) {
 }
 
 /**
+ * " There is no such action: never guess action ids. For a figure or answer no
+ * action returns, ask ORIN: ask_orin {"question": "…"} (orin_brain is the
+ * snapshot)." for an invented id on a project whose portal agent can be asked,
+ * else "". Pure.
+ */
+export function unknownActionHint(actionId, project, allowedActions = []) {
+  if (portalAgentByAction(actionId)) return ""; // another agent's id: wrongAgentHint explains it
+  const mine = portalAgentFor(project);
+  const ids = allowedActions.map((a) => a.id);
+  if (!mine || !mine.askAction || !ids.includes(mine.askAction)) return "";
+  const brain = mine.brainAction && ids.includes(mine.brainAction) ? ` (${mine.brainAction} is the snapshot)` : "";
+  return ` There is no such action: never guess action ids. For a figure or answer no action returns, ask ${mine.persona}: ${mine.askAction} {"question": "…"}${brain}.`;
+}
+
+/**
  * The allowed action a near-miss id stands for, or null: a case / dash variant of
  * an allowed id, or a generic portal-agent action ("brain", "ask",
  * "procurement_brain") → this project's branded one ("orin_brain"). Another
@@ -219,7 +234,7 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   const action = allowed.actions.find((a) => a.id === actionId) || allowed.actions.find((a) => a.id === resolveActionAlias(actionId, p, allowed.actions));
   if (!action) {
     const who = allowed.source === "user" ? ` for ${email}` : "";
-    throw new Error(`"${actionId}" is not allowed in ${p.name}${who}.${wrongAgentHint(actionId, p, allowed.actions)} Allowed: ${allowed.actions.map((a) => a.id).join(", ") || "none"}.`);
+    throw new Error(`"${actionId}" is not allowed in ${p.name}${who}.${wrongAgentHint(actionId, p, allowed.actions) || unknownActionHint(actionId, p, allowed.actions)} Allowed: ${allowed.actions.map((a) => a.id).join(", ") || "none"}.`);
   }
   actionId = action.id;
   if (tool === "read" && action.risk !== "read") throw new Error(`"${actionId}" changes data. Use atlas_project.write for it.`);
