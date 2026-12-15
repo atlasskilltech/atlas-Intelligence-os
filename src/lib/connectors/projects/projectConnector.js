@@ -197,7 +197,7 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
   if (tool === "read" && action.risk !== "read") throw new Error(`"${actionId}" changes data. Use atlas_project.write for it.`);
   if (tool === "write" && action.risk === "read") throw new Error(`"${actionId}" only reads data. Use atlas_project.read for it.`);
 
-  const values = checkParams(action, params);
+  const values = checkParams(action, params, { timeZone: resolveTimeZone(timeZone || run?.timeZone) });
   const path = action.path.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, n) => encodeURIComponent(String(values.path[n])));
   const url = new URL(p.baseUrl + path);
   for (const [k, v] of Object.entries(values.query)) url.searchParams.set(k, String(v));

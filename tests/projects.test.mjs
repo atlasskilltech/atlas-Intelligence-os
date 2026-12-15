@@ -317,3 +317,34 @@ test("a data name used as an action resolves to its one search / list read actio
   // Works for projects without a portal agent too.
   assert.equal(conn.resolveActionAlias("all_requests", { id: "x", name: "Other" }, allowed), "search_requests");
 });
+
+test("a relative period becomes from / to dates on the person's clock", () => {
+  const action = {
+    id: "search_requests",
+    params: [
+      { name: "text", in: "query", type: "string", description: "" },
+      { name: "from_date", in: "query", type: "string", description: "Created on/after (YYYY-MM-DD)" },
+      { name: "to_date", in: "query", type: "string", description: "Created on/before (YYYY-MM-DD)" },
+    ],
+  };
+  // 15 Dec 2026, 10:17 IST (a Tuesday) = 04:47 UTC.
+  const opts = { timeZone: "Asia/Kolkata", now: new Date("2026-12-15T04:47:00Z") };
+  const q = (period) => manifest.checkParams(action, { period }, opts).query;
+  assert.deepEqual(q("this_month"), { from_date: "2026-12-01", to_date: "2026-12-15" });
+  assert.deepEqual(q("This Month"), { from_date: "2026-12-01", to_date: "2026-12-15" });
+  assert.deepEqual(q("last_month"), { from_date: "2026-11-01", to_date: "2026-11-30" });
+  assert.deepEqual(q("today"), { from_date: "2026-12-15", to_date: "2026-12-15" });
+  assert.deepEqual(q("yesterday"), { from_date: "2026-12-14", to_date: "2026-12-14" });
+  assert.deepEqual(q("this_week"), { from_date: "2026-12-14", to_date: "2026-12-15" });
+  assert.deepEqual(q("last_week"), { from_date: "2026-12-07", to_date: "2026-12-13" });
+  assert.deepEqual(q("last 7 days"), { from_date: "2026-12-09", to_date: "2026-12-15" });
+  assert.deepEqual(q("ytd"), { from_date: "2026-01-01", to_date: "2026-12-15" });
+  assert.deepEqual(q("2026-02"), { from_date: "2026-02-01", to_date: "2026-02-28" });
+  // The person's clock, not UTC: 23:30 UTC on 31 Dec is already 1 Jan in India.
+  assert.deepEqual(manifest.checkParams(action, { date_range: "today" }, { timeZone: "Asia/Kolkata", now: new Date("2026-12-31T23:30:00Z") }).query, { from_date: "2027-01-01", to_date: "2027-01-01" });
+  // An explicit date wins over the period.
+  assert.equal(manifest.checkParams(action, { period: "this_month", from_date: "2026-12-10" }, opts).query.from_date, "2026-12-10");
+  assert.throws(() => q("fortnight-ish"), /not a period I know.*from_date and to_date/);
+  // No from / to dates on the action → still an unknown parameter.
+  assert.throws(() => manifest.checkParams({ id: "x", params: [{ name: "text", in: "query", type: "string", description: "" }] }, { period: "today" }, opts), /Unknown parameter "period"/);
+});
