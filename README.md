@@ -100,3 +100,8 @@ set `CRON_SECRET` and have a cron call `GET /api/scheduler/tick` with
 Set `OPENAI_API_KEY` (and optionally `OPENAI_DEFAULT_MODEL`, `OPENAI_PLANNER_MODEL`) in the
 Vercel project's environment variables. Agents, runs and settings are still stored in files, so on
 Vercel they are temporary (see docs/ARCHITECTURE.md). The always-on EC2 server is recommended.
+
+## Contributing
+
+Work happens on `claude/*` branches and reaches `main` through pull requests. Merge pull requests
+while signed in to GitHub with your own account, so the merge and deploy are credited to you.
