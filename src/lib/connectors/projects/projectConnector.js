@@ -172,6 +172,30 @@ export function listActionFor(key, allowedActions = []) {
   return hits.length === 1 ? hits[0].id : null;
 }
 
+// Words models put in "action" when they mean the tool itself (atlas_project.read) rather than one of the project's actions.
+const GENERIC_ACTION_WORDS = new Set(["read", "write", "call", "run", "execute", "invoke", "get", "fetch", "query", "action", "tool", "read_from_project", "write_to_project", "atlas_project", "atlas_project_read", "atlas_project_write"]);
+
+/**
+ * A tool word sent as the action ("read", "run") with the real action nested in
+ * params ({ action: "orin_brain", params: {...} }) → { actionId, params } for it.
+ * Returns null when actionId is not such a word; throws a plain Error when it
+ * is, but no allowed action is named inside. Pure.
+ */
+export function unwrapGenericAction(actionId, params, allowedActions = []) {
+  const key = String(actionId || "").trim().toLowerCase().replace(/[\s.-]+/g, "_");
+  if (!GENERIC_ACTION_WORDS.has(key)) return null;
+  const ids = allowedActions.map((a) => a.id);
+  const p = params && typeof params === "object" && !Array.isArray(params) ? params : {};
+  for (const field of ["action", "action_id", "actionId", "id", "name", "tool"]) {
+    const v = typeof p[field] === "string" ? p[field].trim() : "";
+    if (!v || !ids.includes(v)) continue;
+    const { [field]: _drop, params: inner, ...rest } = p;
+    const next = inner && typeof inner === "object" && !Array.isArray(inner) ? { ...rest, ...inner } : rest;
+    return { actionId: v, params: next };
+  }
+  throw new Error(`"${actionId}" is the tool, not an action. Set "action" to one of the project's action ids (e.g. ${ids.slice(0, 3).join(", ") || "none"}) and put only that action's parameters in "params". Allowed: ${ids.join(", ") || "none"}.`);
+}
+
 export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false }) {
   let p;
   try {
@@ -188,6 +212,10 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
 
   const allowed = await actionsFor(p, email);
   if (allowed.refused) throw new Error(`${allowed.refused} Ask the ${p.name} administrator for access.`);
+  if (!allowed.actions.some((a) => a.id === actionId)) {
+    const unwrapped = unwrapGenericAction(actionId, params, allowed.actions);
+    if (unwrapped) ({ actionId, params } = unwrapped);
+  }
   const action = allowed.actions.find((a) => a.id === actionId) || allowed.actions.find((a) => a.id === resolveActionAlias(actionId, p, allowed.actions));
   if (!action) {
     const who = allowed.source === "user" ? ` for ${email}` : "";
@@ -341,7 +369,11 @@ const tool = (kind) => ({
     required: ["project", "action"],
     properties: {
       project: { type: "string", maxLength: 40, description: "Project id, from the list of connected projects." },
-      action: { type: "string", maxLength: 60, description: "Action id within that project." },
+      action: {
+        type: "string",
+        maxLength: 60,
+        description: `One action id from that project's list in this tool's description (e.g. "search_requests") — not "${kind}" or another tool name.`,
+      },
       params: { type: "object", description: "The action's parameters, e.g. {\"status\": \"new\", \"limit\": 20}." },
     },
   },
