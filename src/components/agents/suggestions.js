@@ -168,6 +168,17 @@ export const PROMPT_SUGGESTIONS = [
       "On the 1st of every month at 10:00 AM, ask LYRA in ATLAS Research Publication for last month's submissions, acceptances, rejections and publications, and what is scheduled to publish next. Create a report and notify me.",
   },
 
+  // ── ATLAS TechTrack (TARA) ──
+  {
+    label: "Tech backlog brief",
+    prompt:
+      "Every weekday at 10:00 AM, read TARA's brain in ATLAS TechTrack and list the open work items that are overdue or unassigned, who holds the most open work, and the portal tickets still open, with counts. Create a report and notify me. Do not change any work item.",
+  },
+  {
+    label: "Raise a tech ticket",
+    prompt: "Ask TARA in ATLAS TechTrack to raise a ticket: the CRM lead export is failing for B.Des leads. Tell me when it is created.",
+  },
+
   {
     label: "Research submission check",
     prompt: "When a new research paper is submitted, check that the required fields are filled in and notify the reviewer.",

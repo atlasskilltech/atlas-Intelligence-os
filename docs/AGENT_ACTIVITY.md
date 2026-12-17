@@ -6,7 +6,7 @@ Applies to all eight repos; same rules everywhere, adapt only plumbing. Builds o
 AGENT_ETIQUETTE_AND_MEMORY.md and the existing Agent API §2b events.
 
 Avatars (final, approved art): `public/agents/<name>.svg` in this repo
-(nexus, aila, kairo, voya, nova, mira, sage, arya, orin, iris, lyra). 
+(nexus, aila, kairo, voya, nova, mira, sage, arya, orin, iris, lyra, tara). 
 Copy the files byte-for-byte; never redraw them.
 
 | Agent | Role label | Colour |
@@ -22,6 +22,7 @@ Copy the files byte-for-byte; never redraw them.
 | ORIN | Purchasing · Procurement | #1d4ed8 |
 | IRIS | Web Analyst · Web Insight | #0891b2 |
 | LYRA | Research Guide · Research Publication | #be123c |
+| TARA | Tech Desk · TechTrack | #334155 |
 
 ## C1. Avatar in each portal
 - Copy ONLY your agent's SVG into the repo's static folder (e.g. public/img/agents/<name>.svg).

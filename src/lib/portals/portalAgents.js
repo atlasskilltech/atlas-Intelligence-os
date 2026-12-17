@@ -27,6 +27,7 @@ const ENV_HOSTS = {
   procurement: process.env.NEXT_PUBLIC_ATLAS_PROCUREMENT_AGENT_URL,
   web_insight: process.env.NEXT_PUBLIC_ATLAS_WEB_INSIGHT_AGENT_URL,
   research: process.env.NEXT_PUBLIC_ATLAS_RESEARCH_AGENT_URL,
+  techtrack: process.env.NEXT_PUBLIC_ATLAS_TECHTRACK_AGENT_URL,
 };
 
 /** IntelligenceOS's own super agent, which works across every portal agent below. */
@@ -249,6 +250,28 @@ export const PORTAL_AGENTS = [
       delegated: true,
     },
   },
+  {
+    id: "techtrack",
+    portal: "ATLAS TechTrack",
+    persona: "TARA",
+    meaning: "Technology Assistant for Requests & Actions",
+    focus: "Software Development & IT work items and tickets, releases, team workload and KPIs, and the support tickets synced from the other portals",
+    askAction: "ask_tara",
+    brainAction: "tara_brain",
+    memoryAction: "tara_memory",
+    activityAction: "tara_activity",
+    role: "Tech Desk · TechTrack",
+    color: "#334155",
+    avatar: "/agents/tara.svg",
+    nameMatch: /tech\s*(track|flow)/i,
+    hostMatch: /techtrack|techflow/i,
+    // Acts as the signed-in user: TARA works with each person's own TechTrack role.
+    preset: {
+      baseUrl: ENV_HOSTS.techtrack || "https://techtrack.atlasskilltech.app/agent-api",
+      keyHint: "ATLAS TechTrack → Manage → IntelligenceOS → Create key (tick Read and Ask TARA). Super Admins only.",
+      delegated: true,
+    },
+  },
 ];
 
 const BY_ACTION = new Map();
@@ -350,7 +373,7 @@ export function portalAgentFor(project) {
   //    "ATLAS Dashboard admissions" is the Dashboard, not Admissions.
   const name = String(project.name || project.manifest?.project?.name || "");
   if (!name) return null;
-  const order = ["dashboard", "career_services", "international", "learnx", "hrms", "crm", "procurement", "web_insight", "research", "admissions"];
+  const order = ["dashboard", "techtrack", "career_services", "international", "learnx", "hrms", "crm", "procurement", "web_insight", "research", "admissions"];
   for (const id of order) {
     const p = getPortalAgent(id);
     if (p.nameMatch.test(name)) return p;
@@ -393,12 +416,13 @@ const MENTION = {
   procurement: /\bprocurement\b/i,
   web_insight: /web\s*insights?\b/i,
   research: /research\s*(publication|portal)|publication\s*portal/i,
+  techtrack: /tech\s*track\b/i,
 };
 
 // Agent names that are also everyday words or common first names ("sage
 // advice", a student called Arya) count only when written as a name: AILA-style
 // capitals or Title case. The rest match in any case ("aila se pucho").
-const COMMON_WORD_PERSONAS = new Set(["NOVA", "SAGE", "IRIS", "LYRA", "MIRA", "ARYA"]);
+const COMMON_WORD_PERSONAS = new Set(["NOVA", "SAGE", "IRIS", "LYRA", "MIRA", "ARYA", "TARA"]);
 function personaPattern(persona) {
   const up = String(persona).toUpperCase();
   if (!COMMON_WORD_PERSONAS.has(up)) return new RegExp(`\\b${up}\\b`, "i");

@@ -1,7 +1,7 @@
-# Connect all ten portal agents to NEXUS — step by step
+# Connect all eleven portal agents to NEXUS — step by step
 
 This is the operator's checklist for getting every agent on the **Agent Network** page
-(`/network`) green: AILA, KAIRO, VOYA, NOVA, MIRA, SAGE, ARYA, ORIN, IRIS and LYRA around NEXUS.
+(`/network`) green: AILA, KAIRO, VOYA, NOVA, MIRA, SAGE, ARYA, ORIN, IRIS, LYRA and TARA around NEXUS.
 The design behind it is in [ATLAS_PORTAL_AGENTS.md](ATLAS_PORTAL_AGENTS.md) and
 [AGENT_ACTIVITY.md](AGENT_ACTIVITY.md).
 
@@ -37,6 +37,7 @@ The design behind it is in [ATLAS_PORTAL_AGENTS.md](ATLAS_PORTAL_AGENTS.md) and
 | ORIN | Procurement | Agent API keys | Read (+ Drafts / Actions optional), agents | Yes |
 | IRIS | Web Insight | Agent API keys | Read areas incl. `overview.read` | Yes |
 | LYRA | Research Publication | Agent API keys | `research.read` | Yes |
+| TARA | TechTrack | Manage → IntelligenceOS (Super Admin) | `read` + `ask` | Yes |
 
 Copy each key once (`atl_…`); it is shown only at creation. Never paste a key into chat or email.
 
@@ -65,6 +66,7 @@ Default URLs (UAT):
 | ORIN | `https://procurement.atlasskilltech.app/agent-api` |
 | IRIS | `https://webinsight.atlasskilltech.app/api/agent-api` |
 | LYRA | `https://research.atlasskilltech.app/agent-api` |
+| TARA | `https://techtrack.atlasskilltech.app/agent-api` |
 
 ## Step 3 — Turn on two-way sync
 
