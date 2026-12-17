@@ -6,10 +6,10 @@ const reg = await import("../src/lib/portals/portalAgents.js");
 const { plannerSystemPrompt } = await import("../src/lib/planner/prompts.js");
 const { PROMPT_SUGGESTIONS } = await import("../src/components/agents/suggestions.js");
 
-const PERSONAS = { crm: "AILA", career_services: "KAIRO", international: "VOYA", dashboard: "NOVA", hrms: "MIRA", learnx: "SAGE", admissions: "ARYA", procurement: "ORIN", web_insight: "IRIS", research: "LYRA" };
+const PERSONAS = { crm: "AILA", career_services: "KAIRO", international: "VOYA", dashboard: "NOVA", hrms: "MIRA", learnx: "SAGE", admissions: "ARYA", procurement: "ORIN", web_insight: "IRIS", research: "LYRA", techtrack: "TARA" };
 
-test("registry: ten portal agents, unique ids and actions, ask_/_brain naming", () => {
-  assert.equal(reg.PORTAL_AGENTS.length, 10);
+test("registry: eleven portal agents, unique ids and actions, ask_/_brain naming", () => {
+  assert.equal(reg.PORTAL_AGENTS.length, 11);
   const ids = new Set();
   const actions = new Set();
   for (const p of reg.PORTAL_AGENTS) {
@@ -67,6 +67,9 @@ test("portalAgentFor: actions win over the name, name is the fallback", () => {
   assert.equal(reg.portalAgentFor({ name: "ATLAS Procurement" }).persona, "ORIN");
   assert.equal(reg.portalAgentFor({ name: "ATLAS Web Insight" }).persona, "IRIS");
   assert.equal(reg.portalAgentFor({ name: "Research Publication" }).persona, "LYRA");
+  assert.equal(reg.portalAgentFor({ name: "ATLAS TechTrack" }).persona, "TARA");
+  assert.equal(reg.portalAgentFor({ name: "x", baseUrl: "https://techtrack.atlasskilltech.app/agent-api" }).persona, "TARA");
+  assert.equal(reg.portalAgentFor({ name: "x", actions: [{ id: "tara_brain" }] }).persona, "TARA");
   assert.equal(reg.portalAgentFor({ name: "Some other project" }), null);
   assert.equal(reg.portalAgentFor(null), null);
 });
@@ -171,4 +174,18 @@ test("portalAgentFor: brand names and production hosts (Corporate Hustle, Intern
   assert.equal(reg.portalAgentFor({ name: "Global office", baseUrl: "https://progression.atlasskilltech.app/api/intos/v1" }).persona, "VOYA");
   assert.equal(reg.portalAgentFor({ name: "ATLAS Progression" }).persona, "VOYA");
   assert.equal(reg.portalAgentFor({ name: "ATLAS International" }).persona, "VOYA");
+});
+
+test("TARA (TechTrack): preset, avatar, and a name that is also an ordinary word", async () => {
+  const by = Object.fromEntries(reg.portalPresets().map((p) => [p.id, p]));
+  if (!process.env.NEXT_PUBLIC_ATLAS_TECHTRACK_AGENT_URL) assert.equal(by.techtrack.baseUrl, "https://techtrack.atlasskilltech.app/agent-api");
+  assert.equal(by.techtrack.delegated, true);
+  assert.equal(by.techtrack.persona, "TARA");
+  const { existsSync } = await import("node:fs");
+  assert.ok(existsSync(new URL("../public/agents/tara.svg", import.meta.url)));
+  const names = (t) => reg.mentionedPortalAgents(t).map((a) => a.persona);
+  assert.deepEqual(names("ask TARA for the open tickets"), ["TARA"]);
+  assert.deepEqual(names("Tara, raise a ticket"), ["TARA"]);
+  assert.deepEqual(names("my sister tara is visiting"), []);
+  assert.deepEqual(names("what is pending in TechTrack?"), ["TARA"]);
 });

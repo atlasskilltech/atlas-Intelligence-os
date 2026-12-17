@@ -20,16 +20,16 @@ Adding a portal is one entry in the registry plus its example chips in
 ## The super agent
 
 IntelligenceOS's own assistant is **NEXUS** (Networked Executive for Unified Systems). It sits
-above the ten portal agents: it reads each portal's `*_brain`, asks the portal's own agent
+above the eleven portal agents: it reads each portal's `*_brain`, asks the portal's own agent
 through `ask_*`, and builds IntelligenceOS agents that use them (`SUPER_AGENT` in the registry).
 
-Every agent (the ten below and NEXUS) follows the same **etiquette** (time-of-day greeting,
+Every agent (the eleven below and NEXUS) follows the same **etiquette** (time-of-day greeting,
 Indian formats, privacy, confirm-before-change …) and keeps a **memory**; each portal exposes it
 as `<agent>_memory` (e.g. `aila_memory`, `memoryAction` in the registry), and NEXUS consolidates
 them into its **super memory**. The canonical reference is
 [AGENT_ETIQUETTE_AND_MEMORY.md](AGENT_ETIQUETTE_AND_MEMORY.md).
 
-## The ten agents
+## The eleven agents
 
 | Agent | Portal | Name meaning | Connect URL (UAT) | Acts as signed-in user | Ask action | Brain action |
 |---|---|---|---|---|---|---|
@@ -43,11 +43,14 @@ them into its **super memory**. The canonical reference is
 | **ORIN** | ATLAS Procurement | Orders, Requisitions & Inventory Navigator | `https://procurement.atlasskilltech.app/agent-api` (override: `NEXT_PUBLIC_ATLAS_PROCUREMENT_AGENT_URL`) | Yes | `ask_orin` | `orin_brain` |
 | **IRIS** | ATLAS Web Insight | Insight, Reporting & Intelligence Scout | `https://webinsight.atlasskilltech.app/api/agent-api` (override: `NEXT_PUBLIC_ATLAS_WEB_INSIGHT_AGENT_URL`) | Yes | `ask_iris` | `iris_brain` |
 | **LYRA** | ATLAS Research Publication | Literature & Your Research Assistant | `https://research.atlasskilltech.app/agent-api` (override: `NEXT_PUBLIC_ATLAS_RESEARCH_AGENT_URL`) | Yes | `ask_lyra` | `lyra_brain` |
+| **TARA** | ATLAS TechTrack | Technology Assistant for Requests & Actions | `https://techtrack.atlasskilltech.app/agent-api` (override: `NEXT_PUBLIC_ATLAS_TECHTRACK_AGENT_URL`) | Yes | `ask_tara` | `tara_brain` |
 
 KAIRO's and VOYA's ask action may be published as a generic `ask` / `agent_ask` on older portal
 builds; the project is then matched to its agent by name, and the planner is told to accept those ids.
 
-ORIN, IRIS and LYRA were added in Dec 2026. Their plugins already connected before then (ATLAS Procurement,
+ORIN, IRIS and LYRA were added in Dec 2026; TARA (ATLAS TechTrack, the Software Development & IT team's tracker) later the same month. TARA raises tickets the way AILA raises CRM support tickets: from a description, deciding the details herself.
+
+Their plugins already connected before then (ATLAS Procurement,
 ATLAS Web Insight, Research Publication) are recognised by their host with no reconnect; the persona
 actions appear in their manifests once each portal deploys its agent.
 
@@ -77,6 +80,7 @@ voice header and the Agent Network.
 | ORIN | Purchasing · Procurement | `#1d4ed8` | `orin_activity` |
 | IRIS | Web Analyst · Web Insight | `#0891b2` | `iris_activity` |
 | LYRA | Research Guide · Research Publication | `#be123c` | `lyra_activity` |
+| TARA | Tech Desk · TechTrack | `#334155` | `tara_activity` |
 
 **Activity contract** (full spec: [AGENT_ACTIVITY.md](AGENT_ACTIVITY.md)):
 
@@ -94,7 +98,7 @@ voice header and the Agent Network.
 - Titles never carry personal values; IntelligenceOS scrubs them again (emails, phones, 6+ digit
   numbers, PAN) and keeps only same-site https links (`confirmUrl`, `link`).
 
-**Agent Network** (`/network`, any signed-in user): NEXUS in the centre, the ten portal agents
+**Agent Network** (`/network`, any signed-in user): NEXUS in the centre, the eleven portal agents
 around it, a dashed line that flows while an agent works, a "What's happening now" feed refreshed
 every 5 s (`GET /api/network`, `lib/activity/agentNetwork.js`), and a drawer per agent with status,
 waiting confirmations (link to the portal's confirm page), today's counts, recent activity, memory
@@ -115,15 +119,16 @@ agents doing?" with the read-only tool `agents_activity` (bounded summary per ag
 | ORIN | Purchase requests & approvals, canvassing, POs, goods receipts, vendors, inventory, spend | Read (+ Drafts / Actions optional); agents |
 | IRIS | SEO & analytics, page audits, technical issues, servers & SSL, competitors, tasks, reports, invoices | Read areas (`overview.read` for the brain) |
 | LYRA | Submissions, desk & peer reviews, decisions, revisions, publications, volumes | `research.read` |
+| TARA | Software Development & IT work items and tickets, releases, team workload, synced portal support tickets | `read`; `ask` (Ask TARA). Keys: TechTrack → Manage → IntelligenceOS, Super Admins only |
 
 Exact scope names are those on each portal's IntelligenceOS key screen.
 
 ## Connecting a portal, end to end
 
-Operator checklist for all ten, with the live health check (`npm run network:check`): [CONNECT_ALL_AGENTS.md](CONNECT_ALL_AGENTS.md).
+Operator checklist for all eleven, with the live health check (`npm run network:check`): [CONNECT_ALL_AGENTS.md](CONNECT_ALL_AGENTS.md).
 
 1. **On the portal** (admin): open its IntelligenceOS Connector / Keys page, create a key with the
-   read scopes, the ask/brain scopes and the agent-sync scopes. For NOVA, MIRA, SAGE, ARYA, ORIN, IRIS and LYRA keep
+   read scopes, the ask/brain scopes and the agent-sync scopes. For NOVA, MIRA, SAGE, ARYA, ORIN, IRIS, LYRA and TARA keep
    **Acts as the signed-in user** on.
 2. **IntelligenceOS → Connectors → Connect project**: click the portal's chip (e.g.
    *ATLAS HRMS · MIRA*). Name, URL and the *acts as the signed-in user* box are filled; fix the

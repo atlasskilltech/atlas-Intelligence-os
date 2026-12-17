@@ -364,6 +364,8 @@ const LINKS = [
   [["web_insight", "crm"], "Website traffic and search performance in Web Insight (IRIS) feed the enquiries and leads CRM counsellors work on (AILA)."],
   [["research", "hrms"], "Faculty authors and reviewers in Research Publication (LYRA) are HRMS employees (MIRA)."],
   [["research", "learnx"], "Student authors in Research Publication (LYRA) are LearnX learners (SAGE)."],
+  [["techtrack", "crm"], "Support tickets raised in ATLAS CRM (AILA) sync two-way with TechTrack work items (TARA): the same ticket, worked by the tech team."],
+  [["techtrack", "hrms"], "A TechTrack requester or assignee (TARA) is an HRMS employee (MIRA); requesting departments come from HRMS."],
 ];
 
 export function crossPortalLinks(agentIds) {
