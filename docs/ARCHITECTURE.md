@@ -31,9 +31,12 @@ The UI mirrors the **ATLAS CRM** (`atlasskilltech/uat-crm`: `src/public/css/styl
 
 ### Brand & themes
 
-- Logos in `public/brand/`: `logo-dark.svg` (white text — navy sidebar and dark mode),
-  `logo-light.svg` (dark text — light mode), `logo.svg` (original), `favicon.svg`.
-  `src/app/icon.svg` is the favicon (served by Next automatically).
+- Logos in `public/brand/` (the Dec 2026 ATLAS IntelligenceOS logo — use these everywhere,
+  via `BRAND` / `<Logo>` in `src/components/layout/Sidebar.js`):
+  `logo-on-dark.webp` / `.png` (white text — navy sidebar, dark mode, coloured headers, emails),
+  `logo-on-light.webp` / `.png` (navy text — light backgrounds), `mark.png` (the cube alone),
+  `logo-banner.webp` (on brand green), `logo-square.webp` / `logo-stacked-on-dark.webp` (stacked).
+  `src/app/icon.png` is the favicon and `src/app/apple-icon.png` the home-screen icon (served by Next).
 - Light / Dark / System theme (toggle in the header). Class-based (`html.dark`), applied
   before paint by `THEME_BOOT_SCRIPT` (`src/lib/theme.js`), choice kept in localStorage.
 - Dark mode remaps the slate neutrals and tint colours in `globals.css`, plus two semantic

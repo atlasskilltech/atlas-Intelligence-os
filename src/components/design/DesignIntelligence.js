@@ -154,7 +154,8 @@ function Sidebar() {
   return (
     <aside className="di-glass sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-y-0 border-l-0 lg:flex">
       <div className="flex h-14 items-center gap-2.5 border-b border-white/[0.06] px-4">
-        <span className="grid size-7 place-items-center rounded-md bg-emerald-500 text-[13px] font-bold text-[#062b1f]">A</span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+        <img src="/brand/mark.png" alt="" className="size-7 shrink-0 object-contain" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-[13px] font-semibold">ATLAS SkillTech</p>
           <p className="text-[11px] text-[var(--faint)]">IntelligenceOS</p>

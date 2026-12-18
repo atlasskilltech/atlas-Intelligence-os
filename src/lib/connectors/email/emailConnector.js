@@ -1,6 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { getEmailConfig } from "../../config/env.js";
+import { getAppUrl, getEmailConfig } from "../../config/env.js";
 import { getSenderFor } from "../../email/senderSettings.js";
 import { defineConnector } from "../defineConnector.js";
 import { safeFetch } from "../http/safeFetch.js";
@@ -74,7 +74,13 @@ export function renderReport(report) {
   return { html, text };
 }
 
-export function buildEmail({ subject, message, report, agentName }) {
+/** Email header logo: the hosted white-text logo when the app's public URL is known (APP_URL), else plain text. */
+function headerBrand(appUrl) {
+  if (!appUrl || !/^https?:\/\//i.test(appUrl)) return `<td style="font-family:${FONT};font-size:15px;color:#ffffff"><b>ATLAS</b> IntelligenceOS</td>`;
+  return `<td><img src="${esc(appUrl)}/brand/logo-on-dark.png" width="200" height="30" alt="ATLAS IntelligenceOS" style="display:block;border:0;outline:none;height:30px;width:200px"></td>`;
+}
+
+export function buildEmail({ subject, message, report, agentName, appUrl = getAppUrl() }) {
   const rendered = report ? renderReport(report) : null;
   const footer = `Sent by your IntelligenceOS agent "${agentName || "Agent"}".`;
   const finalSubject = oneLine(subject, 200) || `Update from ${oneLine(agentName, 100) || "your agent"}`;
@@ -86,7 +92,7 @@ export function buildEmail({ subject, message, report, agentName }) {
     // Header
     `<tr><td style="background:${GREEN};background-image:linear-gradient(135deg,${GREEN_DARK},#22a55a);padding:20px 24px 22px">` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>` +
-    `<td style="font-family:${FONT};font-size:15px;color:#ffffff"><b>ATLAS</b> SKILLTECH UNIVERSITY</td>` +
+    headerBrand(appUrl) +
     `<td align="right"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${badges()}</tr></table></td>` +
     `</tr></table>` +
     `<div style="margin:14px 0 0"><span style="display:inline-block;background:rgba(255,255,255,.2);color:#ffffff;font-family:${FONT};font-size:10px;font-weight:bold;letter-spacing:.6px;padding:4px 10px;border-radius:999px">INTELLIGENCEOS &middot; ${esc(oneLine(agentName, 60).toUpperCase() || "AGENT")}</span></div>` +

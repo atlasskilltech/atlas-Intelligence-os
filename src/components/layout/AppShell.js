@@ -235,7 +235,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
             <Icon name="menu" />
           </button>
           <div className={cn("lg:hidden", isHome && "hidden")}>
-            <Logo onDark={false} className="h-8" />
+            <Logo onDark={false} className="h-7" />
           </div>
           {!isHome && <p className="hidden text-sm font-semibold text-ink lg:block">{titleFor(pathname)}</p>}
 

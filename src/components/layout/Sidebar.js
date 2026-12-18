@@ -10,18 +10,27 @@ import SidebarHistory from "./SidebarHistory";
 import UserMenu from "./UserMenu";
 import { NEW_HREF, PRIMARY_NAV, SECONDARY_NAV, activeHref } from "./navigation";
 
+// The ATLAS IntelligenceOS brand files (public/brand/). Use these everywhere.
+export const BRAND = {
+  onDark: "/brand/logo-on-dark.webp", // white text — navy sidebar, dark mode, coloured headers
+  onLight: "/brand/logo-on-light.webp", // navy text — light backgrounds
+  mark: "/brand/mark.png", // the cube alone — avatars, small spaces
+};
+
 /**
  * ATLAS IntelligenceOS logo. `onDark` = always the white-text logo (navy sidebar);
- * otherwise it follows the theme: dark text in light mode, white text in dark mode.
+ * otherwise it follows the theme: navy text in light mode, white text in dark mode.
+ * The logo shrinks to fit a narrow container instead of overflowing it.
  */
-export function Logo({ onDark = true, className = "h-9" }) {
+export function Logo({ onDark = true, className = "h-7" }) {
+  const img = "w-auto max-w-full object-contain object-left";
   return (
-    <Link href="/" aria-label="ATLAS IntelligenceOS — Home" className="flex min-w-0 shrink-0 items-center">
-      {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no optimisation needed */}
-      <img src="/brand/logo-dark.svg" alt="ATLAS IntelligenceOS" className={cn("w-auto", className, !onDark && "hidden dark:block")} />
+    <Link href="/" aria-label="ATLAS IntelligenceOS — Home" className="flex min-w-0 items-center">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static image, no optimisation needed */}
+      <img src={BRAND.onDark} alt="ATLAS IntelligenceOS" className={cn(img, className, !onDark && "hidden dark:block")} />
       {!onDark && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/brand/logo-light.svg" alt="ATLAS IntelligenceOS" className={cn("w-auto dark:hidden", className)} />
+        <img src={BRAND.onLight} alt="ATLAS IntelligenceOS" className={cn(img, "dark:hidden", className)} />
       )}
     </Link>
   );
