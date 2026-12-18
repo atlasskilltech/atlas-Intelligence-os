@@ -22,6 +22,12 @@ export default function RunTable({ runs, showAgent = true, projects = null }) {
                 <RunStatusBadge status={r.status} />
                 <ModeBadge mode={r.mode} />
                 {r.ownerEmail && <span className="truncate text-xs font-normal text-slate-400">by {r.ownerEmail}</span>}
+                {r.approverName && (
+                  <span className="truncate text-xs font-normal text-slate-500">
+                    Owner: {r.approverName}
+                    {r.backupApproverName ? ` · backup ${r.backupApproverName}` : ""}
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 truncate text-xs text-slate-500">
                 {r.error ? <span className="text-red-600">{r.error}</span> : r.reportTitle ? `Report: ${r.reportTitle}` : r.id}

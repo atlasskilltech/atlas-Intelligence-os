@@ -16,9 +16,11 @@
 
 export const RING_MAX = 200;
 export const WORKING_MAX_MS = 30 * 60_000;
+/** An agent whose newest activity is younger than this shows "active" (Agent Autonomy Standard). */
+export const ACTIVE_MAX_MS = 15 * 60_000;
 export const KINDS = ["ask", "proposal", "action", "mission", "workflow", "brain", "memory", "alert", "intos", "run"];
 export const STATES = ["started", "done", "failed", "waiting"];
-export const STATUS_STATES = ["working", "waiting", "idle"];
+export const STATUS_STATES = ["working", "active", "waiting", "idle"];
 
 const str = (v, n) => (v == null ? "" : String(v)).slice(0, n);
 const iso = (v) => {
@@ -142,15 +144,27 @@ export function slimStatus(s, { at = null, source = "push", baseUrl = null } = {
   const working = Array.isArray(s.workingNow) ? s.workingNow.slice(0, 20).map((a) => slimActivity(a, { baseUrl })).filter(Boolean) : [];
   const waiting = int(s.waitingConfirmations, 100_000) ?? 0;
   const state = STATUS_STATES.includes(s.state) ? s.state : working.length ? "working" : waiting > 0 ? "waiting" : "idle";
+  const forOwner = int(s.waitingForOwner, 100_000);
   return {
     state,
     workingNow: working,
     waitingConfirmations: waiting,
+    // Agent Autonomy Standard §3.2: agent-originated live items waiting for the OWNER, and the oldest wait.
+    waitingForOwner: forOwner,
+    oldestWaitingAt: iso(s.oldestWaitingAt),
+    missionHealth: slimMissionHealth(s.mission_health || s.missionHealth),
     lastActivityAt: iso(s.lastActivityAt),
     confirmUrl: safeLink(s.confirmUrl || s.confirm_url, baseUrl),
     at: iso(at) || new Date().toISOString(),
     source,
   };
+}
+
+/** `mission_health` ({ lastDailyRunAt, lastDailyOk, missionsEnabled }), bounded; null when absent. */
+export function slimMissionHealth(m) {
+  if (!m || typeof m !== "object") return null;
+  const ok = typeof m.lastDailyOk === "boolean" ? m.lastDailyOk : null;
+  return { lastDailyRunAt: iso(m.lastDailyRunAt), lastDailyOk: ok, missionsEnabled: int(m.missionsEnabled, 10_000) };
 }
 
 /** Push vs pull: the newer status wins (ties go to the incoming one). */
@@ -166,11 +180,19 @@ export function slimToday(t) {
   return Object.fromEntries(["asks", "proposals", "actions", "missions", "failures"].map((k) => [k, int(t[k]) ?? 0]));
 }
 
+/** Newest activity time of a mirror: its newest real (not plain-read) row or the status' lastActivityAt (ms, 0 = none). Pure. */
+export function lastActivityMs(entry) {
+  const head = (entry?.activity || []).find((a) => !isPlainRead(a));
+  return Math.max(ts(head), Date.parse(entry?.status?.lastActivityAt || "") || 0);
+}
+
 /**
  * The state shown on the network for one connected portal, from its mirror:
  * "unreachable" when the last pull failed and nothing fresher was pushed,
  * "working" when the portal said so in the last 30 min or the ring proves it,
- * "waiting" when proposals wait for a person, else "idle". Pure.
+ * "waiting" when live proposals wait for a person (portals count only live,
+ * unexpired items), "active" when its newest activity is under 15 min old,
+ * else "idle". Pure.
  */
 export function effectiveState(entry, now = Date.now()) {
   const status = entry?.status || null;
@@ -180,5 +202,23 @@ export function effectiveState(entry, now = Date.now()) {
   if (status?.state === "working" && now - statusAt < WORKING_MAX_MS) return "working";
   if (workingNow(entry?.activity, now).length) return "working";
   if ((status?.waitingConfirmations || 0) > 0) return "waiting";
+  const last = lastActivityMs(entry);
+  if (last && now - last >= 0 && now - last < ACTIVE_MAX_MS) return "active";
   return "idle";
+}
+
+const READ_WORDS = /\b(read|reads|reading|fetch|fetched|fetches|pull|pulled|pulls|view|viewed|opened|requested|served|looked up)\b/i;
+const READ_OBJECTS = /\b(brain|memory|activity|manifest|health)\b/i;
+const BY_INTOS = /intelligence\s*-?\s*os|\bintos\b|\bnexus\b/i;
+
+/**
+ * A plain read of the agent by IntelligenceOS (brain / memory / activity /
+ * manifest / health) — not work (Agent Autonomy Standard §3.3). Portals should
+ * no longer send these; any that still arrive are kept out of the feed. Pure.
+ */
+export function isPlainRead(a) {
+  if (!a || a.kind === "ask" || a.kind === "proposal" || a.kind === "action" || a.kind === "mission") return false;
+  const t = String(a.title || "");
+  if (!READ_OBJECTS.test(t) || !READ_WORDS.test(t)) return false;
+  return a.kind === "intos" || a.kind === "brain" || a.kind === "memory" || BY_INTOS.test(t);
 }

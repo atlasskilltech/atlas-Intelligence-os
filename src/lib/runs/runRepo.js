@@ -38,7 +38,14 @@ export class RunConflict extends Error {
 
 export const isRunId = (id) => typeof id === "string" && /^run_[a-f0-9]{12}$/.test(id);
 const fileOf = (id) => `${id}.json`;
-const canSee = (actor, run) => actor.role === "admin" || run.ownerId === actor.id;
+/** The named approver ids of a run (agent snapshot at run time), [] when none. Works on runs and summaries. */
+export function approverIdsOf(run) {
+  const a = run?.approverId ?? run?.config?.approverId ?? null;
+  const b = run?.backupApproverId ?? run?.config?.backupApproverId ?? null;
+  return [a, b].filter((x, i, l) => x && l.indexOf(x) === i);
+}
+// The agent's named approver / backup sees the run too, so they can decide it.
+const canSee = (actor, run) => actor.role === "admin" || run.ownerId === actor.id || approverIdsOf(run).includes(actor.id);
 
 export function summarizeRun(run) {
   return {
@@ -57,6 +64,10 @@ export function summarizeRun(run) {
     costUsd: run.stats.costUsd,
     priced: run.stats.priced,
     tokens: run.stats.inputTokens + run.stats.outputTokens,
+    approverId: run.config?.approverId || null,
+    backupApproverId: run.config?.backupApproverId || null,
+    approverName: run.approvers?.approver?.name || null,
+    backupApproverName: run.approvers?.backup?.name || null,
     pendingApproval: run.pendingApproval ? { toolId: run.pendingApproval.toolId, requestedAt: run.pendingApproval.requestedAt } : null,
     error: run.error ? run.error.slice(0, 200) : null,
     reportTitle: run.output.reports.at(-1)?.title || null,
@@ -76,7 +87,7 @@ async function writeIndex(run) {
   });
 }
 
-export async function createRun({ agent, actor, mode, trigger, input, ownerEmail = null }) {
+export async function createRun({ agent, actor, mode, trigger, input, ownerEmail = null, approvers = null }) {
   const now = new Date().toISOString();
   const run = {
     id: `run_${randomBytes(6).toString("hex")}`,
@@ -85,6 +96,8 @@ export async function createRun({ agent, actor, mode, trigger, input, ownerEmail
     ownerId: agent.ownerId,
     ownerEmail, // projects that act as the signed-in user receive this
     startedBy: actor.id,
+    // Named approver / backup ({ id, name, email } each, or null) resolved when the run starts.
+    approvers,
     mode,
     trigger,
     input: input || "",

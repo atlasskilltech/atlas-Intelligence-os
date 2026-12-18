@@ -8,6 +8,7 @@ import { cn } from "@/components/ui/cn";
  */
 export const STATUS_RING = {
   working: "ring-emerald-500",
+  active: "ring-teal-400",
   waiting: "ring-amber-500",
   idle: "ring-slate-300",
   unreachable: "ring-red-500",
@@ -16,6 +17,7 @@ export const STATUS_RING = {
 
 export const STATUS_LABEL = {
   working: "Working",
+  active: "Active",
   waiting: "Waiting for you",
   idle: "Idle",
   unreachable: "Unreachable",

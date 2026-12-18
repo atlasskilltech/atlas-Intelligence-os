@@ -108,12 +108,12 @@ test("happy path: report tool runs, summary saved, usage counted, events logged"
   const agent = await makeAgent();
   const run = await engine.startRun(actor, agent.id, { mode: "test" });
   assert.equal(run.status, "queued");
-  const model = fakeModel([callTool("report__create_report", reportArgs), { text: "Done. 12 leads; CRM not connected yet." }]);
+  const model = fakeModel([callTool("report__create_report", reportArgs), { text: "Done. Twelve leads; CRM not connected yet." }]);
   await engine.executeRun(run.id, deps(model));
 
   const r = await runs.loadRun(run.id);
   assert.equal(r.status, "succeeded");
-  assert.equal(r.output.summary, "Done. 12 leads; CRM not connected yet.");
+  assert.equal(r.output.summary, "Done. Twelve leads; CRM not connected yet.");
   assert.equal(r.output.reports[0].title, "Leads today");
   assert.deepEqual(r.output.reports[0].tables[0].rows[1], ["Ravi", ""]); // short rows padded
   assert.equal(r.stats.modelCalls, 2);
@@ -347,4 +347,26 @@ test("update_plan: the model's own status words are mapped, in-progress entries 
     { id: "s4", status: "skipped" },
     { id: "s5", status: "weird" },
   ]);
+});
+
+test("number check on the run summary: one re-ask fixes it; still unsupported → note line", async () => {
+  const agent = await makeAgent();
+  const run = await engine.startRun(actor, agent.id, { mode: "test" });
+  // the report tool's result has no 120: the summary's figure is unsupported, the fix drops it.
+  const model = fakeModel([callTool("report__create_report", reportArgs), { text: "Done. 120 leads today." }, { text: "Done. The report is saved." }]);
+  await engine.executeRun(run.id, deps(model));
+  const r = await runs.loadRun(run.id);
+  assert.equal(r.status, "succeeded");
+  assert.equal(r.output.summary, "Done. The report is saved.");
+  assert.deepEqual(r.output.unsupported, []);
+  assert.match(model.calls[2].messages.at(-1).content, /120/);
+  assert.equal(r.stats.modelCalls, 3);
+
+  const run2 = await engine.startRun(actor, agent.id, { mode: "test" });
+  const model2 = fakeModel([callTool("report__create_report", reportArgs), { text: "Done. 120 leads today." }, { text: "Done. 120 leads." }]);
+  await engine.executeRun(run2.id, deps(model2));
+  const r2 = await runs.loadRun(run2.id);
+  assert.match(r2.output.summary, /Note: 1 figure above could not be traced/);
+  assert.deepEqual(r2.output.unsupported, ["120"]);
+  await repo.deleteAgent(actor, agent.id);
 });

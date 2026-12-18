@@ -5,7 +5,8 @@ import { getTool, needsApproval } from "../catalog/toolCatalog.js";
 import { callModel as realCallModel } from "../ai/index.js";
 import { getSecretValues } from "../config/env.js";
 import { addNotification } from "../notifications/notificationRepo.js";
-import { emailForActorId } from "../users/userRepo.js";
+import { emailForActorId, personForActorId } from "../users/userRepo.js";
+import { emailApprover } from "./approvalNotify.js";
 import {
   ACTIVE_STATUSES,
   RunConflict,
@@ -23,6 +24,7 @@ import { EXECUTORS } from "../connectors/index.js";
 import { pushAgentById } from "../connectors/projects/agentPush.js";
 import { PLAN_TOOL_NAME, fromFunctionName, hasExternalEffect, planToolDefinition, resolveTools, toolDefinitions } from "../tools/registry.js";
 import { runStartMessage, runSystemPrompt } from "./prompt.js";
+import { checkNumbers, fixInstruction, noteLine } from "./numberCheck.js";
 import { DATA_TOOL_NAME, compactPayload, dataToolDefinition, queryWithin } from "./dataTool.js";
 import { DATASET_CAP, loadDataset, loadDatasets, removeDatasets, saveDatasets } from "../runs/datasetRepo.js";
 
@@ -55,6 +57,7 @@ const DEFAULT_DEPS = {
   callModel: realCallModel,
   executors: EXECUTORS,
   notify: addNotification,
+  emailApprover,
 };
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}… [truncated ${s.length - n} characters]` : s);
@@ -81,7 +84,48 @@ export async function startRun(actor, agentId, { mode = "test", input = "", trig
   }
   // Projects that act as the signed-in user need the OWNER's email (not whoever pressed Run).
   const ownerEmail = agent.ownerId === actor.id ? actor.email || null : await emailForActorId(agent.ownerId);
-  return createRun({ agent, actor, mode, trigger, ownerEmail, input: String(input || "").trim().slice(0, 2000) });
+  const approvers = await resolveApprovers(agent.config);
+  return createRun({ agent, actor, mode, trigger, ownerEmail, approvers, input: String(input || "").trim().slice(0, 2000) });
+}
+
+/** { approver, backup } — each { id, name, email } — for an agent's named approvers, or null when none is set. */
+async function resolveApprovers(config) {
+  const one = async (id) => (id ? { name: id, email: null, ...((await personForActorId(id)) || {}), id } : null);
+  const approver = await one(config?.approverId);
+  if (!approver) return null;
+  return { approver, backup: await one(config?.backupApproverId) };
+}
+
+export class ApprovalForbidden extends Error {
+  constructor(message) {
+    super(message);
+    this.publicMessage = message;
+    this.status = 403;
+    this.type = "forbidden";
+  }
+}
+
+const nameOf = (p, fallback) => p?.name || p?.email || fallback;
+
+/**
+ * Who may decide this run's pending approval, and in which role (pure).
+ * With a named approver: only the approver, the backup or an administrator —
+ * anyone else (even the agent's owner) is refused with ApprovalForbidden naming
+ * the approver. Without one: today's rule (whoever can see the run).
+ * Returns "approver" | "backup" | "admin" | "owner" | "viewer".
+ */
+export function decisionRole(actor, run) {
+  const approverId = run?.config?.approverId || null;
+  const backupId = run?.config?.backupApproverId || null;
+  if (!approverId) return actor.role === "admin" && run?.ownerId !== actor.id ? "admin" : run?.ownerId === actor.id ? "owner" : "viewer";
+  if (actor.id === approverId) return "approver";
+  if (backupId && actor.id === backupId) return "backup";
+  if (actor.role === "admin") return "admin";
+  const a = nameOf(run.approvers?.approver, approverId);
+  const b = backupId ? nameOf(run.approvers?.backup, backupId) : null;
+  throw new ApprovalForbidden(
+    `Only ${a} (this agent's approver)${b ? ` or ${b} (backup approver)` : ""} or an administrator can approve or reject this action.`,
+  );
 }
 
 /** Cancel a queued, running or waiting run. A running step finishes, then the run stops. */
@@ -104,9 +148,10 @@ export async function decideApproval(actor, runId, { decision, note = "" }) {
   return updateRun(runId, async (run) => {
     const p = run.pendingApproval;
     if (run.status !== "waiting_approval" || !p) throw new RunConflict("This run is not waiting for an approval.");
+    const decidedRole = decisionRole(actor, run);
     const decidedAt = new Date().toISOString();
     const cleanNote = String(note || "").trim().slice(0, 500);
-    run.approvals.push({ ...p, decision, decidedBy: actor.id, decidedByName: actor.name || actor.id, decidedAt, note: cleanNote });
+    run.approvals.push({ ...p, decision, decidedBy: actor.id, decidedByName: actor.name || actor.id, decidedRole, decidedAt, note: cleanNote });
     run.resumeAction = { decision, toolId: p.toolId, toolCallId: p.toolCallId, args: p.args, note: cleanNote };
     run.pendingApproval = null;
     run.status = "queued";
@@ -114,7 +159,7 @@ export async function decideApproval(actor, runId, { decision, note = "" }) {
     await logEvent(run, {
       type: decision === "approve" ? "approval_granted" : "approval_rejected",
       level: decision === "approve" ? "info" : "warning",
-      message: `${getTool(p.toolId)?.name || p.toolId} ${decision === "approve" ? "approved" : "rejected"} by ${actor.name || actor.id}${cleanNote ? ` — "${cleanNote}"` : ""}`,
+      message: `${getTool(p.toolId)?.name || p.toolId} ${decision === "approve" ? "approved" : "rejected"} by ${actor.name || actor.id}${["approver", "backup"].includes(decidedRole) ? ` (${decidedRole === "backup" ? "backup approver" : "approver"})` : ""}${cleanNote ? ` — "${cleanNote}"` : ""}`,
       toolId: p.toolId,
     });
   });
@@ -141,6 +186,46 @@ export async function reconcileStale(runId, now = Date.now()) {
     r.pendingApproval = null;
     await logEvent(r, { type: "run_failed", level: "error", message: r.error });
   });
+}
+
+/**
+ * Number check on the run's final summary (Agent Autonomy Standard §4): every
+ * figure must be traceable to this run's tool results. One re-ask to fix or
+ * remove unsupported figures, then a note line. Records
+ * output.numbersChecked / output.unsupported. Never throws.
+ */
+async function checkSummaryNumbers(run, deps, timeoutMs) {
+  try {
+    const results = run.messages.filter((m) => m.role === "tool").map((m) => m.content);
+    if (!results.length) return;
+    let r = checkNumbers(run.output.summary, results);
+    if (r.unsupported.length) {
+      try {
+        const res = await deps.callModel(
+          "chatWithTools",
+          { messages: [...run.messages, { role: "user", content: fixInstruction(r.unsupported) }], tools: [], timeoutMs },
+          { purpose: "agent_run", agentId: run.agentId, runId: run.id, actorId: run.ownerId },
+        );
+        run.stats.modelCalls += 1;
+        run.stats.inputTokens += res.usage?.inputTokens || 0;
+        run.stats.outputTokens += res.usage?.outputTokens || 0;
+        if (res.costUsd != null) run.stats.costUsd = Math.round((run.stats.costUsd + res.costUsd) * 1e6) / 1e6;
+        const text = clip(safeText(res.text || "").trim(), 20_000);
+        if (text) {
+          run.output.summary = text;
+          run.messages.push({ role: "assistant", content: res.text || "" });
+          r = checkNumbers(text, results);
+        }
+      } catch (err) {
+        console.error(`[engine] number check re-ask failed for run ${run.id}:`, safeText(err?.message));
+      }
+      if (r.unsupported.length) run.output.summary = `${run.output.summary}\n\n${noteLine(r.unsupported.length)}`;
+    }
+    run.output.numbersChecked = r.numbersChecked;
+    run.output.unsupported = r.unsupported;
+  } catch (err) {
+    console.error("[engine] number check failed:", safeText(err?.message));
+  }
 }
 
 /** Runs (or resumes) a run until it finishes, pauses for approval, or is cancelled. Never throws. */
@@ -322,6 +407,7 @@ async function loop(runId, deps) {
       if (!call) {
         run.output.summary = clip(safeText(res.text || "").trim(), 20_000) || "(The agent finished without a summary.)";
         run.messages.push({ role: "assistant", content: res.text || "" });
+        await checkSummaryNumbers(run, deps, Math.max(5_000, Math.min(MODEL_CALL_TIMEOUT_MS, budgetMs - elapsed())));
         return await finish("succeeded", {
           event: run.output.limitReached ? "Finished at the action limit" : "Run succeeded",
           level: run.output.limitReached ? "warning" : "info",
@@ -336,10 +422,16 @@ async function loop(runId, deps) {
       if (paused) {
         run.activeMs = elapsed();
         await save();
+        const what = getTool(run.pendingApproval.toolId)?.name.toLowerCase() || "continue";
+        const approverIds = [run.config?.approverId, run.config?.backupApproverId].filter(Boolean);
         await safeNotify(deps, run, {
           level: "warning",
-          message: `"${run.agentName}" is waiting for your approval to ${getTool(run.pendingApproval.toolId)?.name.toLowerCase() || "continue"}.`,
+          message:
+            approverIds.length && !approverIds.includes(run.ownerId)
+              ? `"${run.agentName}" is waiting for approval from ${nameOf(run.approvers?.approver, run.config.approverId)} to ${what}.`
+              : `"${run.agentName}" is waiting for your approval to ${what}.`,
         });
+        await notifyApprovers(deps, run, what, save);
         return;
       }
     }
@@ -590,6 +682,49 @@ function redactArgs(args) {
     return JSON.parse(clip(safeText(JSON.stringify(args ?? {})), 2_000));
   } catch {
     return { note: "arguments too long to log" };
+  }
+}
+
+/**
+ * Tells the agent's named approver (and backup) that this run is waiting for
+ * them: an in-app notification and, best-effort and detached, an email. Once
+ * per pending approval (marked on it), never in a loop; failures never fail the run.
+ */
+async function notifyApprovers(deps, run, what, save) {
+  const p = run.pendingApproval;
+  if (!p || p.approversNotifiedAt) return;
+  const list = [
+    { id: run.config?.approverId, role: "approver", person: run.approvers?.approver },
+    { id: run.config?.backupApproverId, role: "backup", person: run.approvers?.backup },
+  ].filter((x, i, l) => x.id && l.findIndex((y) => y.id === x.id) === i);
+  if (!list.length) return;
+  p.approversNotifiedAt = new Date().toISOString();
+  try {
+    await save();
+  } catch (err) {
+    if (err instanceof StopRun) return;
+    console.error("[engine] could not mark approvers notified:", err?.message);
+  }
+  for (const a of list) {
+    if (a.id !== run.ownerId) {
+      try {
+        await deps.notify({
+          ownerId: a.id,
+          level: "warning",
+          message: `"${run.agentName}" is waiting for your approval${a.role === "backup" ? " (you are the backup approver)" : ""} to ${what}.`,
+          agentId: run.agentId,
+          agentName: run.agentName,
+          runId: run.id,
+        });
+      } catch (err) {
+        console.error("[engine] approver notification failed:", err?.message);
+      }
+    }
+    if (deps.emailApprover) {
+      Promise.resolve()
+        .then(() => deps.emailApprover({ approverId: a.id, person: a.person, run: { id: run.id, agentName: run.agentName }, toolName: what, role: a.role }))
+        .catch((err) => console.error("[engine] approver email failed:", err?.message));
+    }
   }
 }
 

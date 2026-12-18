@@ -6,6 +6,8 @@ import { getDataDir, isAuthEnabled, isServerless } from "../config/env.js";
 import { RunConflict, listRuns, loadRun } from "../runs/runRepo.js";
 import { executeRun, reconcileStale, startRun } from "../engine/runner.js";
 import { addNotification } from "../notifications/notificationRepo.js";
+import { backgroundPull } from "../activity/agentNetwork.js";
+import { seedNetworkAgents } from "../agents/networkSeeds.js";
 import { readJson, updateJson } from "../storage/jsonFile.js";
 import { emailForActorId } from "../users/userRepo.js";
 import { nextRunAfter, scheduleSignature } from "./nextRun.js";
@@ -186,6 +188,51 @@ export async function recoverRuns() {
   for (const r of await listRuns(SYSTEM, { status: "active", limit: 500 })) await reconcileStale(r.id).catch(() => {});
 }
 
+/**
+ * Waiting approvals nobody answered: reconcileStale expires them after 7 days.
+ * Runs on every scheduler tick (not lazily when someone opens a run).
+ */
+export async function expireStaleApprovals({ now = Date.now(), list = listRuns, reconcile = reconcileStale } = {}) {
+  let checked = 0;
+  for (const r of await list(SYSTEM, { status: "waiting_approval", limit: 500 })) {
+    checked += 1;
+    await Promise.resolve(reconcile(r.id, now)).catch(() => {});
+  }
+  return checked;
+}
+
+/**
+ * Per-tick housekeeping (Agent Autonomy Standard, hub side), next to the
+ * schedule pass: expire stale approvals, pull every connected portal's
+ * activity in the background (each at most every 5 min, see
+ * BACKGROUND_PULL_MS) and seed the standing NEXUS agents once.
+ * Each part is independent and never throws. deps are injectable for tests.
+ */
+export async function housekeeping({ now = Date.now(), expire = expireStaleApprovals, pull = backgroundPull, seed = seedNetworkAgents } = {}) {
+  const g = globalThis;
+  const out = {};
+  try {
+    out.approvalsChecked = await expire({ now });
+  } catch (err) {
+    out.expireError = err?.message || "failed";
+  }
+  try {
+    out.pull = await pull();
+  } catch (err) {
+    out.pullError = err?.message || "failed";
+  }
+  if (!g.__atlasNetworkSeeded) {
+    try {
+      out.seed = await seed();
+      // Done once an admin exists (seeded or already seeded); else try on a later tick.
+      if (!out.seed?.skipped?.some((x) => x.key === "*")) g.__atlasNetworkSeeded = true;
+    } catch (err) {
+      out.seedError = err?.message || "failed";
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Background loop (always-on server only)
 // ---------------------------------------------------------------------------
@@ -205,6 +252,8 @@ export function startScheduler() {
     try {
       const r = await tick();
       if (r.started.length || r.retried.length || r.missed.length || r.errors.length) console.log("[scheduler]", JSON.stringify(r));
+      const h = await housekeeping();
+      if (h.seed?.seeded?.length) console.log("[scheduler] seeded", h.seed.seeded.join(", "));
       if (Math.random() < 0.02) await cleanClaims(Date.now());
     } catch (err) {
       console.error("[scheduler] tick failed:", err?.message);

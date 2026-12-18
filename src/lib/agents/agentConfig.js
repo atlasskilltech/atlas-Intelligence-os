@@ -104,6 +104,21 @@ export function cleanProjectIds(value) {
   return [...new Set(value.filter((v) => typeof v === "string" && PROJECT_ID_RE.test(v)))].slice(0, MAX_AGENT_PROJECTS);
 }
 
+/** Actor ids that may be named as an agent's approver: IntelligenceOS users ("u_<id>") or the local dev user. */
+export const APPROVER_ID_RE = /^(u_\d{1,12}|local-user)$/;
+
+/** An approver id, or null when blank / malformed. */
+export function cleanApproverId(value) {
+  return typeof value === "string" && APPROVER_ID_RE.test(value.trim()) ? value.trim() : null;
+}
+
+/** { approverId, backupApproverId } with a backup equal to the approver (or without one) dropped. */
+export function cleanApprovers(raw) {
+  const approverId = cleanApproverId(raw?.approverId);
+  const backup = cleanApproverId(raw?.backupApproverId);
+  return { approverId, backupApproverId: approverId && backup !== approverId ? backup : null };
+}
+
 export const agentConfigSchema = z.object({
   version: z.literal(1),
   name: z.string().trim().min(1, "Give the agent a name.").max(LIMITS.name),
@@ -131,6 +146,9 @@ export const agentConfigSchema = z.object({
   source: z.object({ prompt: z.string().max(4000) }),
   // ATLAS projects this agent may use. Empty = every connected project.
   connectors: z.object({ projects: z.array(z.string().regex(PROJECT_ID_RE)).max(MAX_AGENT_PROJECTS) }),
+  // Optional named approver (+ backup) for this agent's waiting approvals. null = today's rule.
+  approverId: z.string().regex(APPROVER_ID_RE).nullable().optional(),
+  backupApproverId: z.string().regex(APPROVER_ID_RE).nullable().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -229,6 +247,7 @@ export function normalizeAgentConfig(raw, { prompt = "" } = {}) {
     },
     source: { prompt: clip(raw?.source?.prompt ?? prompt, 4000) },
     connectors: { projects: cleanProjectIds(raw?.connectors?.projects) },
+    ...cleanApprovers(raw),
   };
 
   // Keep an edited draft's limits if they are valid.

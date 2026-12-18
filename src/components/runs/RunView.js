@@ -61,6 +61,12 @@ function ApprovalCard({ run, onDecided }) {
           {tool && <RiskBadge risk={tool.risk} />}
         </div>
         {p.reason && <p className="text-sm text-slate-600">{p.reason}</p>}
+        {run.approvers?.approver && (
+          <p className="text-xs text-slate-500">
+            Decided by the agent&apos;s approver: <span className="font-medium text-slate-700">{run.approvers.approver.name}</span>
+            {run.approvers.backup ? <> (backup {run.approvers.backup.name})</> : null} or an administrator.
+          </p>
+        )}
         <div>
           <p className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-400">What it wants to do</p>
           <pre className="max-h-64 overflow-auto rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-700">{JSON.stringify(p.args, null, 2)}</pre>
@@ -324,7 +330,8 @@ export default function RunView({ initial, projects = [] }) {
                       <span className="text-ink">{getTool(a.toolId)?.name}</span>
                       <span className="text-slate-500">
                         {" "}
-                        by {a.decidedByName}, {fmtTime(a.decidedAt)}
+                        by {a.decidedByName}
+                        {a.decidedRole && a.decidedRole !== "owner" ? ` (${a.decidedRole === "backup" ? "backup approver" : a.decidedRole})` : ""}, {fmtTime(a.decidedAt)}
                       </span>
                       {a.note && <p className="text-xs text-slate-500">“{a.note}”</p>}
                     </li>

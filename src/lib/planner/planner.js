@@ -78,6 +78,6 @@ export function refineAgent(currentAgent, instruction, who = {}) {
     ...who,
     prompt: currentAgent.source?.prompt || "",
     projectIds: who.projectIds ?? (currentAgent.connectors?.projects?.length ? currentAgent.connectors.projects : null),
-    keep: { permissions: { preApproved: currentAgent.permissions?.preApproved || [] }, limits: currentAgent.limits },
+    keep: { permissions: { preApproved: currentAgent.permissions?.preApproved || [] }, limits: currentAgent.limits, approverId: currentAgent.approverId ?? null, backupApproverId: currentAgent.backupApproverId ?? null },
   });
 }
