@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { tick } from "@/lib/scheduler/scheduler";
+import { housekeeping, tick } from "@/lib/scheduler/scheduler";
 
 export const maxDuration = 300;
 
@@ -21,9 +21,10 @@ export async function GET(request) {
   }
   const pending = [];
   const result = await tick({ execute: (id) => pending.push(id) });
+  const kept = await housekeeping();
   if (pending.length) {
     const { executeRun } = await import("@/lib/engine/runner");
     after(() => Promise.all(pending.map((id) => executeRun(id))));
   }
-  return Response.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ok: true, ...result, housekeeping: { approvalsChecked: kept.approvalsChecked ?? 0, pulled: kept.pull?.pulled?.length ?? 0, seeded: kept.seed?.seeded || [] } }, { headers: { "Cache-Control": "no-store" } });
 }

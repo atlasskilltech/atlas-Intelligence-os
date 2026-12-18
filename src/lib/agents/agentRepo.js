@@ -166,11 +166,17 @@ export async function getAgent(actor, id, { action = "open" } = {}) {
   return rec;
 }
 
-export async function createAgent(actor, rawConfig, { activate = false, lookup } = {}) {
+/**
+ * Create an agent. `seedKey` (system seeds only): a fixed key; when an agent
+ * with that key already exists it is returned instead (checked inside the same
+ * locked write, so two processes seed it once).
+ */
+export async function createAgent(actor, rawConfig, { activate = false, lookup, seedKey = null } = {}) {
   const config = await checkApprovers(prepareConfig(rawConfig), lookup);
   const now = new Date().toISOString();
   const rec = {
     id: newId(),
+    ...(seedKey ? { seedKey: String(seedKey).slice(0, 80) } : {}),
     ownerId: actor.id,
     ownerEmail: actor.email || null,
     ownerRole: actor.role || null,
@@ -183,6 +189,8 @@ export async function createAgent(actor, rawConfig, { activate = false, lookup }
   };
   return updateJson(FILE, EMPTY, (data) => {
     const d = load(data);
+    const seeded = seedKey && d.agents.find((a) => a.seedKey === rec.seedKey);
+    if (seeded) return { value: undefined, result: seeded };
     return { value: { ...d, agents: [...d.agents, rec] }, result: rec };
   });
 }

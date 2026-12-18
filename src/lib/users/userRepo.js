@@ -174,3 +174,16 @@ export async function personForActorId(actorId) {
 export async function listPeople() {
   return (await query(`SELECT id, name, email FROM ${T} ORDER BY name, email`)).map((r) => ({ id: `u_${r.id}`, name: r.name || r.email, email: r.email }));
 }
+
+/**
+ * The first administrator (lowest id) as an actor { id: "u_<id>", uid, name, email, role: "admin" },
+ * or null when there is none or no database. Never throws.
+ */
+export async function firstAdminActor() {
+  try {
+    const r = (await query(`SELECT * FROM ${T} WHERE role = 'admin' ORDER BY id LIMIT 1`))[0];
+    return r ? { id: `u_${r.id}`, uid: r.id, name: r.name || r.email, email: r.email || null, role: "admin" } : null;
+  } catch {
+    return null;
+  }
+}
