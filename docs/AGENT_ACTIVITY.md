@@ -91,6 +91,20 @@ Query: `since` (ISO, optional), `limit` (default 30, max 100). Returns:
   confirmations (link to the portal's confirm_url), today's counts, recent activity, brain /
   memory freshness, Open portal. NEXUS's own runs show as NEXUS activity.
 - NEXUS tool `agents_activity` so a person can ask "what are my agents doing right now?".
+- Agent Autonomy Standard (hub side, Dec 2026):
+  - The scheduler tick also pulls every connected portal's `<agent>_activity` in the background,
+    at most every 5 min per project (`backgroundPull`), as the portal agent's owner email from the
+    manifest, else "super memory runs as" — the feed no longer depends on an open Network page.
+  - States: working · waiting (live items only) · **active** (newest real activity < 15 min) · idle ·
+    unreachable. A status may carry `waitingForOwner`, `oldestWaitingAt` and
+    `mission_health: { lastDailyRunAt, lastDailyOk, missionsEnabled }`; the drawer shows them.
+  - Feed: up to 60 rows, at most 10 per agent; plain IntelligenceOS reads (brain / memory /
+    activity / manifest / health) are dropped.
+  - Waiting NEXUS approvals are expired (7 days) on every scheduler tick.
+  - Number check (`src/lib/engine/numberCheck.js`) on chat answers and run summaries: figures not
+    found in the turn's tool results → one re-ask, then a "Note: N figure(s)…" line.
+  - Seeded once (by fixed key, enabled, owned + approved by the first admin): "Network daily
+    briefing" (daily 07:15 IST) and "Network watcher" (hourly, alerts only on a problem).
 - Avatars as static files + an `AgentAvatar` React component; reuse on Plugins/project cards
   and the NEXUS voice/chat header.
 

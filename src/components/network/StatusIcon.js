@@ -8,6 +8,7 @@ import { cn } from "@/components/ui/cn";
  */
 export const AGENT_STATUS = {
   working: { icon: "refresh", label: "Working", tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", spin: true },
+  active: { icon: "sparkles", label: "Active (last 15 min)", tone: "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300" },
   waiting: { icon: "clock", label: "Waiting for you", tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" },
   idle: { icon: "pause", label: "Idle", tone: "bg-slate-200 text-slate-600 dark:bg-white/15 dark:text-slate-100" },
   unreachable: { icon: "alert", label: "Unreachable", tone: "bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-300" },
@@ -69,7 +70,7 @@ export default function StatusIcon({ state, count = 0, table = AGENT_STATUS, siz
  */
 export const STATUS_GROUPS = [
   { label: "Connection", states: ["connected", "unreachable", "offline"] },
-  { label: "Activity", states: ["working", "waiting", "idle"] },
+  { label: "Activity", states: ["working", "waiting", "active", "idle"] },
 ];
 
 /** Legend under the graph so the icons can be read at a glance. */

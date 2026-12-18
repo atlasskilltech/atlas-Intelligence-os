@@ -13,7 +13,7 @@ import StatusIcon, { ACTIVITY_STATUS, AGENT_STATUS, StatusLegend, agentStatuses,
 const POLL_MS = 5_000;
 const RADIUS = 36; // % of the square, from the centre
 
-const STATE_TONE = { working: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral", connected: "brand" };
+const STATE_TONE = { working: "success", active: "success", waiting: "warning", idle: "neutral", unreachable: "danger", offline: "neutral", connected: "brand" };
 const ACT_TONE = { started: "success", waiting: "warning", done: "neutral", failed: "danger" };
 const ACT_LABEL = { started: "Working", waiting: "Waiting", done: "Done", failed: "Failed" };
 
@@ -347,6 +347,12 @@ function Drawer({ agent, now, onClose }) {
                     {agent.waitingConfirmations} {isNexus ? "run" : "proposal"}
                     {agent.waitingConfirmations === 1 ? "" : "s"} waiting for a person
                     {!isNexus && agent.owner ? <span className="text-slate-500"> · Owner: {agent.owner.name}</span> : null}
+                    {!isNexus && agent.waitingForOwner != null ? (
+                      <span className="block text-xs text-slate-500">
+                        {agent.waitingForOwner} raised by {agent.persona} for its owner
+                        {agent.oldestWaitingAt ? ` · oldest from ${ago(agent.oldestWaitingAt, now)}` : ""}
+                      </span>
+                    ) : null}
                   </span>
                   {isNexus ? (
                     <Button href="/runs?status=waiting_approval" size="sm" variant="secondary">Review approvals</Button>
@@ -362,6 +368,30 @@ function Drawer({ agent, now, onClose }) {
                 <p className="text-slate-500">Nothing waiting.</p>
               )}
             </section>
+
+            {!isNexus && agent.missionHealth && (
+              <section>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Standing missions</h3>
+                <p className="text-slate-700">
+                  {agent.missionHealth.lastDailyRunAt ? (
+                    <>
+                      Daily analysis last ran {ago(agent.missionHealth.lastDailyRunAt, now)}
+                      {agent.missionHealth.lastDailyOk === false ? (
+                        <span className="text-red-600"> — it failed</span>
+                      ) : agent.missionHealth.lastDailyOk === true ? (
+                        <span className="text-emerald-700"> — OK</span>
+                      ) : null}
+                      .
+                    </>
+                  ) : (
+                    <span className="text-amber-700">The daily analysis has not run yet.</span>
+                  )}
+                  {agent.missionHealth.missionsEnabled != null && (
+                    <span className="text-slate-500"> {agent.missionHealth.missionsEnabled} mission{agent.missionHealth.missionsEnabled === 1 ? "" : "s"} enabled.</span>
+                  )}
+                </p>
+              </section>
+            )}
 
             <section>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Today</h3>

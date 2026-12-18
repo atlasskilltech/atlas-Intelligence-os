@@ -8,7 +8,7 @@ import { readSuperMemory } from "../memory/superMemory.js";
 import { PORTAL_AGENTS, SUPER_AGENT, portalAgentFor } from "../portals/portalAgents.js";
 import { ACTIVE_STATUSES, listRuns } from "../runs/runRepo.js";
 import { redact } from "../security/redact.js";
-import { effectiveState, scrubText, slimActivity, slimStatus, slimToday, todayCounts, workingNow } from "./activityCore.js";
+import { ACTIVE_MAX_MS, effectiveState, isPlainRead, scrubText, slimActivity, slimStatus, slimToday, todayCounts, workingNow } from "./activityCore.js";
 
 /**
  * Agent Network (docs/AGENT_ACTIVITY.md C5): what NEXUS and every portal agent
@@ -24,7 +24,11 @@ export const STALE_MS = 60_000;
 const PULL_TIMEOUT_MS = 8_000;
 const PULL_BUDGET_MS = 4_000;
 const PULL_MAX_BYTES = 600_000;
-const FEED_MAX = 30;
+export const FEED_MAX = 60;
+/** At most this many rows of one agent in the merged feed, so no agent crowds the others out. */
+export const FEED_PER_AGENT = 10;
+/** The scheduler pulls every connected portal's activity at most this often (Agent Autonomy Standard). */
+export const BACKGROUND_PULL_MS = 5 * 60_000;
 const RECENT_MAX = 20;
 const inFlight = new Map(); // projectId → promise
 // A stored manifest without the agent's activity action is re-read from the
@@ -89,7 +93,7 @@ function refusal(res, data, url) {
  * mira_activity) answer for the whole organisation. Only when both are refused
  * is the pull an error — and the error carries the portal's own reason.
  */
-export async function fetchActivity(project, action, { since = null, now = Date.now(), fetch: doFetch = safeFetch, viewerEmail = null } = {}) {
+export async function fetchActivity(project, action, { since = null, now = Date.now(), fetch: doFetch = safeFetch, viewerEmail = null, asEmail = null } = {}) {
   const at = new Date(now).toISOString();
   try {
     const url = new URL(project.baseUrl + action.path);
@@ -114,9 +118,11 @@ export async function fetchActivity(project, action, { since = null, now = Date.
     // 403 USER_REQUIRED). The mirror is shared by every viewer, so the
     // admin-set "super memory runs as" email is asked first; without one, the
     // person looking at the Network (the portal answers with what THEY may see).
+    // A background pull (scheduler) names the portal agent's owner first.
+    const as = typeof asEmail === "string" && asEmail.includes("@") ? asEmail : null;
     const runAs = project.superMemoryRunAs || null;
     const viewer = typeof viewerEmail === "string" && viewerEmail.includes("@") ? viewerEmail : null;
-    const who = runAs || viewer;
+    const who = as || runAs || viewer;
     if (!who) return { at, error: "No signed-in user to ask as. Open the Network while signed in, or set \"Super memory runs as\" for this project." };
     const { res, data } = await get(who);
     if (res.status < 200 || res.status >= 300) return { at, error: clean(refusal(res, data, url)).slice(0, 300) };
@@ -135,18 +141,18 @@ export async function fetchActivity(project, action, { since = null, now = Date.
   }
 }
 
-/** True when this mirror needs a pull (pure). */
-export function needsPull(entry, now = Date.now()) {
+/** True when this mirror needs a pull (pure). `maxAgeMs`: how old the freshest pull/status may be. */
+export function needsPull(entry, now = Date.now(), maxAgeMs = STALE_MS) {
   const fresh = Math.max(ts(entry?.pull?.at), ts(entry?.status?.at));
-  return now - fresh >= STALE_MS;
+  return now - fresh >= maxAgeMs;
 }
 
-async function pullOnce(project, action, entry, deps) {
+async function pullOnce(project, action, entry, deps, asEmail = null) {
   if (inFlight.has(project.id)) return inFlight.get(project.id);
   const since = entry?.activity?.[0]?.at || null;
   const p = (async () => {
     try {
-      const r = await (deps.fetchActivity || fetchActivity)(project, action, { since, now: deps.now(), viewerEmail: deps.viewerEmail || null });
+      const r = await (deps.fetchActivity || fetchActivity)(project, action, { since, now: deps.now(), viewerEmail: deps.viewerEmail || null, asEmail });
       await (deps.storePull || storePull)(project.id, r);
     } catch (err) {
       console.error("[network] pull failed:", err?.message);
@@ -182,8 +188,10 @@ export function nexusFromRuns(runs = [], now = Date.now()) {
   });
   const working = activity.filter((a) => a.state === "started" && runs.find((r) => r.id === a.ref && ACTIVE_STATUSES.includes(r.status)));
   const waiting = runs.filter((r) => r.status === "waiting_approval").length;
+  const lastAt = ts(activity[0]?.at);
+  const active = lastAt && now - lastAt >= 0 && now - lastAt < ACTIVE_MAX_MS;
   return {
-    state: working.length ? "working" : waiting ? "waiting" : "idle",
+    state: working.length ? "working" : waiting ? "waiting" : active ? "active" : "idle",
     workingNow: working.slice(0, 5),
     waitingConfirmations: waiting,
     today: todayCounts(activity, now),
@@ -205,7 +213,7 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
   };
   if (!project) return { ...base, connected: false, state: "offline", workingNow: [], waitingConfirmations: 0, today: null, recent: [], connectUrl: "/connectors" };
   const ids = new Set((project.manifest?.actions || []).map((a) => a.id));
-  const ring = entry?.activity || [];
+  const ring = (entry?.activity || []).filter((a) => !isPlainRead(a));
   const state = usable(project) ? effectiveState(entry, now) : "offline";
   const pulledToday = entry?.today && now - ts(entry.today.at) < STALE_MS * 10 ? entry.today : null;
   const { at: _at, ...today } = pulledToday || todayCounts(ring, now);
@@ -227,6 +235,10 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
     state,
     workingNow: (entry?.status?.workingNow?.length && state === "working" ? entry.status.workingNow : workingNow(ring, now)).slice(0, 5),
     waitingConfirmations: entry?.status?.waitingConfirmations || 0,
+    // Agent Autonomy Standard §3.2 (null when the portal does not send them yet).
+    waitingForOwner: entry?.status?.waitingForOwner ?? null,
+    oldestWaitingAt: entry?.status?.oldestWaitingAt || null,
+    missionHealth: entry?.status?.missionHealth || null,
     confirmUrl: entry?.status?.confirmUrl || null,
     lastActivityAt: entry?.status?.lastActivityAt || ring[0]?.at || null,
     statusAt: entry?.status?.at || null,
@@ -242,11 +254,77 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
   };
 }
 
-/** Merged "What's happening now" feed, newest first (pure). */
+/**
+ * Merged "What's happening now" feed, newest first (pure): at most
+ * FEED_PER_AGENT rows per agent (so one busy agent cannot crowd the others
+ * out), plain IntelligenceOS reads dropped, FEED_MAX rows in all.
+ */
 export function buildFeed(nodes) {
   const out = [];
-  for (const n of nodes) for (const a of n.recent || []) out.push({ ...a, persona: n.persona, agentId: n.id, color: n.color, avatar: n.avatar });
+  for (const n of nodes) {
+    const mine = (n.recent || []).filter((a) => !isPlainRead(a)).sort((x, y) => ts(y.at) - ts(x.at)).slice(0, FEED_PER_AGENT);
+    for (const a of mine) out.push({ ...a, persona: n.persona, agentId: n.id, color: n.color, avatar: n.avatar });
+  }
   return out.sort((x, y) => ts(y.at) - ts(x.at)).slice(0, FEED_MAX);
+}
+
+/** Which connected project belongs to which portal agent (a usable one wins). Pure. */
+export function projectsByAgent(list) {
+  const byAgent = new Map();
+  for (const p of list || []) {
+    const a = portalAgentFor(p);
+    if (!a) continue;
+    const cur = byAgent.get(a.id);
+    if (!cur || pickScore(p, a) > pickScore(cur, a)) byAgent.set(a.id, p);
+  }
+  return byAgent;
+}
+
+/** The portal's activity action from its manifest (read GET), or null. Pure. */
+const activityActionOf = (p, a) => (p?.manifest?.actions || []).find((x) => x.id === a.activityAction && x.risk === "read" && x.method === "GET") || null;
+
+/**
+ * Who a background pull asks as (pure): the portal agent's owner from its
+ * manifest when it has an email, else the project's "super memory runs as"
+ * (fetchActivity falls back to it). null = runs-as only.
+ */
+export const backgroundPullEmail = (p) => p?.manifest?.agentOwner?.owner?.email || null;
+
+/**
+ * Scheduler side (Agent Autonomy Standard): pulls every connected portal's
+ * `<agent>_activity` whose mirror is older than BACKGROUND_PULL_MS, so the
+ * Network's feed and status do not depend on someone having the page open.
+ * Never throws. deps (tests): { listProjects, readMirrors, fetchActivity, storePull, now }.
+ */
+export async function backgroundPull(deps = {}) {
+  const d = { now: Date.now, ...deps };
+  const out = { pulled: [], skipped: [] };
+  try {
+    const list = await (d.listProjects || listProjects)();
+    const mirrors = await (d.readMirrors || readMirrors)();
+    const pulls = [];
+    for (const [agentId, p] of projectsByAgent(list)) {
+      if (!usable(p)) continue;
+      const a = PORTAL_AGENTS.find((x) => x.id === agentId);
+      const action = activityActionOf(p, a);
+      if (!action) {
+        out.skipped.push({ projectId: p.id, reason: "no activity action" });
+        continue;
+      }
+      if (!needsPull(mirrors[p.id], d.now(), BACKGROUND_PULL_MS)) continue;
+      const as = backgroundPullEmail(p);
+      if (!as && !p.superMemoryRunAs) {
+        out.skipped.push({ projectId: p.id, reason: "no owner email and no \"super memory runs as\"" });
+        continue;
+      }
+      out.pulled.push(p.id);
+      pulls.push(pullOnce(p, action, mirrors[p.id], d, as));
+    }
+    await Promise.allSettled(pulls);
+  } catch (err) {
+    console.error("[network] background pull failed:", err?.message);
+  }
+  return out;
 }
 
 /**
@@ -259,13 +337,7 @@ export async function buildNetwork({ actor }, deps = {}) {
   let mirrors = await (d.readMirrors || readMirrors)();
 
   // Which connected project belongs to which portal agent (a usable one wins).
-  const byAgent = new Map();
-  for (const p of list) {
-    const a = portalAgentFor(p);
-    if (!a) continue;
-    const cur = byAgent.get(a.id);
-    if (!cur || pickScore(p, a) > pickScore(cur, a)) byAgent.set(a.id, p);
-  }
+  const byAgent = projectsByAgent(list);
 
   // Stale manifests: re-read once (throttled) when the activity action is missing.
   const refresh = d.refreshManifest || (deps.listProjects ? null : refreshManifest);
@@ -290,7 +362,7 @@ export async function buildNetwork({ actor }, deps = {}) {
   for (const a of PORTAL_AGENTS) {
     const p = byAgent.get(a.id);
     if (!usable(p)) continue;
-    const action = (p.manifest?.actions || []).find((x) => x.id === a.activityAction && x.risk === "read" && x.method === "GET");
+    const action = activityActionOf(p, a);
     if (!action) continue;
     if (!needsPull(mirrors[p.id], d.now())) continue;
     pulls.push(pullOnce(p, action, mirrors[p.id], d));
@@ -356,6 +428,8 @@ export function summarizeForTool(network, { persona = null } = {}) {
     state: n.state,
     workingNow: (n.workingNow || []).slice(0, TOOL_WORKING).map((a) => scrubText(a.title)),
     waitingConfirmations: n.waitingConfirmations || 0,
+    ...(n.waitingForOwner != null ? { waitingForOwner: n.waitingForOwner, oldestWaitingAt: n.oldestWaitingAt || null } : {}),
+    ...(n.missionHealth ? { missionHealth: n.missionHealth } : {}),
     today: n.today || null,
     lastActivityAt: n.lastActivityAt || null,
     recent: (n.recent || []).slice(0, TOOL_RECENT).map((a) => ({ at: a.at, kind: a.kind, state: a.state, title: scrubText(a.title) })),
