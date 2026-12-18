@@ -77,7 +77,7 @@ function CollapseButton({ compact, onToggle }) {
 
 /**
  * Dark navy sidebar in the style of ChatGPT / Claude, coloured like the ATLAS CRM.
- * The Chat / Agent switch sits top-right (like Claude); the desktop sidebar is
+ * The logo has the top row to itself; the Chat / Agent switch sits beside New; the desktop sidebar is
  * resized by dragging its edge. `compact` = collapsed to an icon rail (desktop);
  * `onToggle` collapses / expands it. `onNavigate` closes the mobile drawer.
  */
@@ -94,15 +94,12 @@ export default function Sidebar({ aiConfigured, recentAgents = [], user = null, 
         </div>
       ) : (
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3">
-          <Logo />
-          <div className="flex items-center gap-1">
-            <HomeModeToggle onNavigate={onNavigate} />
-            <CollapseButton onToggle={onToggle} />
-          </div>
+          <Logo className="h-8" />
+          <CollapseButton onToggle={onToggle} />
         </div>
       )}
 
-      <div className={cn("pt-3", compact ? "px-2" : "px-3")}>
+      <div className={cn("flex items-center gap-2 pt-3", compact ? "px-2" : "px-3")}>
         <Link
           href={NEW_HREF}
           onClick={() => {
@@ -112,7 +109,7 @@ export default function Sidebar({ aiConfigured, recentAgents = [], user = null, 
           aria-label={compact ? "New" : undefined}
           title={compact ? "New chat or agent" : undefined}
           className={cn(
-            "flex items-center gap-2.5 rounded-lg border py-2 text-[13px] font-semibold transition-colors",
+            "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border py-2 text-[13px] font-semibold transition-colors",
             compact ? "justify-center px-2" : "px-3",
             current === NEW_HREF || current === "/agents/new"
               ? "border-brand-500 bg-brand-500 text-navy-800"
@@ -122,6 +119,7 @@ export default function Sidebar({ aiConfigured, recentAgents = [], user = null, 
           <Icon name="plus" className="size-[18px]" />
           {!compact && "New"}
         </Link>
+        {!compact && <HomeModeToggle onNavigate={onNavigate} />}
       </div>
 
       <div className={cn("flex-1 overflow-y-auto py-3 [scrollbar-color:rgba(255,255,255,.25)_transparent] [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>
