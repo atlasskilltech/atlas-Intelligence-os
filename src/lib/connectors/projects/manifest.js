@@ -56,6 +56,8 @@ const manifestSchema = z.object({
   events: z.unknown().optional(),
   // §2c: where IntelligenceOS pushes its own agents that use this project.
   intosAgents: z.unknown().optional(),
+  // Agent Owner Standard: `agent.owner` / `agent.backup` = { name, email } (optional).
+  agent: z.unknown().optional(),
 });
 
 const eventsSchema = z.object({
@@ -81,6 +83,29 @@ export function parseIntosAgents(raw) {
   return { push: r.data.push };
 }
 
+const EMAIL_RE = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[^\s@<>"]{2,}$/;
+const person = (v) => {
+  if (!v || typeof v !== "object") return null;
+  const email = typeof v.email === "string" ? v.email.trim().slice(0, 254) : "";
+  const name = typeof v.name === "string" ? v.name.replace(/[\r\n\t]+/g, " ").trim().slice(0, 120) : "";
+  const ok = EMAIL_RE.test(email);
+  if (!ok && !name) return null;
+  return { name: name || email, email: ok ? email.toLowerCase() : null };
+};
+
+/**
+ * The portal agent's named owner (approver) and backup from `manifest.agent`
+ * (ATLAS Agent Owner Standard §4): { owner, backup } with each { name, email }
+ * or null. Returns null when the portal does not publish one (older portals).
+ */
+export function parseAgentOwner(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const owner = person(raw.owner);
+  const backup = person(raw.backup);
+  if (!owner && !backup) return null;
+  return { owner, backup };
+}
+
 export class ManifestError extends Error {}
 
 /**
@@ -98,6 +123,7 @@ export function parseManifest(doc) {
   const { project, key, actions: raw } = top.data;
   const events = parseEvents(top.data.events);
   const intosAgents = parseIntosAgents(top.data.intosAgents);
+  const agentOwner = parseAgentOwner(top.data.agent);
   const actions = [];
   const skipped = [];
   const seen = new Set();
@@ -144,7 +170,7 @@ export function parseManifest(doc) {
     seen.add(a.id);
     actions.push({ ...a, risk: a.method === "POST" ? "write" : a.risk });
   }
-  return { project, key, actions, skipped, ...(events ? { events } : {}), ...(intosAgents ? { intosAgents } : {}) };
+  return { project, key, actions, skipped, ...(events ? { events } : {}), ...(intosAgents ? { intosAgents } : {}), ...(agentOwner ? { agentOwner } : {}) };
 }
 
 /**

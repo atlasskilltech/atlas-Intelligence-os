@@ -12,6 +12,7 @@ import { EMAIL_TOOL, LIMITS, agentWantsEmail, canPreApprove, draftErrors, normal
 import { describeTrigger } from "@/lib/agents/schedule";
 import { getTool, isToolAvailable, needsApproval } from "@/lib/catalog/toolCatalog";
 import AgentConnectors, { usesProjects } from "./AgentConnectors";
+import ApproverPicker from "./ApproverPicker";
 import ConnectorPicker from "./ConnectorPicker";
 import StepsEditor, { newStepKey } from "./StepsEditor";
 import StepsFlow from "./StepsFlow";
@@ -390,6 +391,18 @@ export default function AgentWorkspace({
             <CardBody>
               {errors.limits && <p className="mb-3 text-sm text-red-600">{errors.limits}</p>}
               <PermissionsEditor draft={draft} derived={derived} set={set} />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Approver" description="Who approves this agent's actions when a run waits for a decision." />
+            <CardBody>
+              <ApproverPicker
+                approverId={draft.approverId || null}
+                backupApproverId={draft.backupApproverId || null}
+                errors={errors}
+                onChange={(patch) => set(patch)}
+              />
             </CardBody>
           </Card>
         </div>

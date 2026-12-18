@@ -243,6 +243,12 @@ function Drawer({ agent, now, onClose }) {
             <p className="text-lg font-bold text-ink">{agent.persona}</p>
             <p className="text-sm text-slate-500">{agent.role}</p>
             <p className="mt-0.5 text-xs text-slate-400">{agent.meaning}</p>
+            {!isNexus && agent.owner && (
+              <p className="mt-1 text-xs text-slate-600" title={agent.owner.email || undefined}>
+                <span className="font-medium">Owner:</span> {agent.owner.name}
+                {agent.backup ? <span className="text-slate-400"> · backup {agent.backup.name}</span> : null}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Badge tone={STATE_TONE[connection]}>{STATUS_LABEL[connection]}</Badge>
               {activity && <Badge tone={STATE_TONE[activity]}>{STATUS_LABEL[activity]}</Badge>}
@@ -340,6 +346,7 @@ function Drawer({ agent, now, onClose }) {
                   <span className="text-slate-700">
                     {agent.waitingConfirmations} {isNexus ? "run" : "proposal"}
                     {agent.waitingConfirmations === 1 ? "" : "s"} waiting for a person
+                    {!isNexus && agent.owner ? <span className="text-slate-500"> · Owner: {agent.owner.name}</span> : null}
                   </span>
                   {isNexus ? (
                     <Button href="/runs?status=waiting_approval" size="sm" variant="secondary">Review approvals</Button>

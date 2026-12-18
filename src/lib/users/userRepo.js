@@ -142,3 +142,35 @@ export async function roleForActorId(actorId) {
     return null;
   }
 }
+
+/**
+ * Who an actor id names, for approver checks and messages:
+ *   { found: true, person: { id, name, email } } — a user that exists
+ *   { found: false }                             — no such user (deleted, wrong id)
+ *   { found: null }                              — cannot tell (local user, or no database)
+ */
+export async function lookupActorId(actorId) {
+  const id = String(actorId || "");
+  if (id === "local-user") return { found: null, person: { id, name: "ATLAS Employee", email: null } };
+  const m = /^u_(\d+)$/.exec(id);
+  if (!m) return { found: false };
+  try {
+    const u = await getUserById(Number(m[1]));
+    return u ? { found: true, person: { id, name: u.name || u.email, email: u.email || null } } : { found: false };
+  } catch {
+    return { found: null };
+  }
+}
+
+/** { id, name, email } for an actor id, or null when it cannot be resolved. Never throws. */
+export async function personForActorId(actorId) {
+  return (await lookupActorId(actorId)).person || null;
+}
+
+/**
+ * Everyone who can sign in, as approver choices: [{ id: "u_<id>", name, email }].
+ * Any signed-in person may read this (names and emails only — no roles).
+ */
+export async function listPeople() {
+  return (await query(`SELECT id, name, email FROM ${T} ORDER BY name, email`)).map((r) => ({ id: `u_${r.id}`, name: r.name || r.email, email: r.email }));
+}

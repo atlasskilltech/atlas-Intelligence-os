@@ -221,6 +221,9 @@ export function portalNode(agent, project, entry, memPortal, now = Date.now()) {
     // manifest has none of them: the key, not the portal, is what's missing.
     agentActionsMissing: ![agent.askAction, agent.brainAction, agent.memoryAction, agent.activityAction].some((x) => ids.has(x)),
     manifestSyncedAt: project.manifest?.fetchedAt || project.syncedAt || null,
+    // Agent Owner Standard: the portal agent's named approver (+ backup), from its manifest. null = not published yet.
+    owner: project.manifest?.agentOwner?.owner || null,
+    backup: project.manifest?.agentOwner?.backup || null,
     state,
     workingNow: (entry?.status?.workingNow?.length && state === "working" ? entry.status.workingNow : workingNow(ring, now)).slice(0, 5),
     waitingConfirmations: entry?.status?.waitingConfirmations || 0,

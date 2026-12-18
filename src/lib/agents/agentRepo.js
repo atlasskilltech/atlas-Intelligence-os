@@ -4,7 +4,7 @@ import { readJson, updateJson } from "../storage/jsonFile.js";
 import { draftErrors, normalizeAgentConfig, validateAgentConfig } from "./agentConfig.js";
 import { getTool, needsApproval } from "../catalog/toolCatalog.js";
 import { RoleRequired, mayActOnRole } from "../security/roleAccess.js";
-import { roleForActorId } from "../users/userRepo.js";
+import { lookupActorId, roleForActorId } from "../users/userRepo.js";
 
 /**
  * Agent repository — the ONLY module that reads or writes stored agents.
@@ -81,6 +81,23 @@ export function prepareConfig(raw) {
   return v.value;
 }
 
+/**
+ * The named approver / backup must be IntelligenceOS users. A user that is known
+ * not to exist is refused, naming the field; when it cannot be checked (no
+ * database, local mode) the id is kept. `lookup` is injectable for tests.
+ */
+export async function checkApprovers(config, lookup = lookupActorId) {
+  const fields = {};
+  for (const [field, label] of [["approverId", "approver"], ["backupApproverId", "backup approver"]]) {
+    const id = config?.[field];
+    if (!id) continue;
+    const r = await lookup(id);
+    if (r?.found === false) fields[field] = `The ${label} is not an IntelligenceOS user. Pick someone from the list.`;
+  }
+  if (Object.keys(fields).length) throw new AgentInvalid(fields, Object.values(fields)[0]);
+  return config;
+}
+
 /** A summary row for lists (no instructions / full plan). */
 export function summarize(rec) {
   const c = rec.config;
@@ -94,6 +111,8 @@ export function summarize(rec) {
     tools: c.tools,
     approvals: c.permissions.toolsRequiringApproval.filter((id) => needsApproval(getTool(id))).length,
     connectors: c.connectors?.projects || [],
+    approverId: c.approverId || null,
+    backupApproverId: c.backupApproverId || null,
     ownerId: rec.ownerId,
     ownerEmail: rec.ownerEmail ?? null,
     createdAt: rec.createdAt,
@@ -147,8 +166,8 @@ export async function getAgent(actor, id, { action = "open" } = {}) {
   return rec;
 }
 
-export async function createAgent(actor, rawConfig, { activate = false } = {}) {
-  const config = prepareConfig(rawConfig);
+export async function createAgent(actor, rawConfig, { activate = false, lookup } = {}) {
+  const config = await checkApprovers(prepareConfig(rawConfig), lookup);
   const now = new Date().toISOString();
   const rec = {
     id: newId(),
@@ -169,10 +188,10 @@ export async function createAgent(actor, rawConfig, { activate = false } = {}) {
 }
 
 /** Replace an agent's config. `expectedUpdatedAt` (optional) prevents overwriting a newer save. */
-export async function updateAgent(actor, id, rawConfig, { expectedUpdatedAt } = {}) {
+export async function updateAgent(actor, id, rawConfig, { expectedUpdatedAt, lookup } = {}) {
   if (!isAgentId(id)) throw new AgentNotFound();
   await refuseOtherRole(actor, id, "edit");
-  const config = prepareConfig(rawConfig);
+  const config = await checkApprovers(prepareConfig(rawConfig), lookup);
   return updateJson(FILE, EMPTY, (data) => {
     const d = load(data);
     const i = d.agents.findIndex((a) => a.id === id);
