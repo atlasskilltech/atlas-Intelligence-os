@@ -24,6 +24,7 @@ import { EXECUTORS } from "../connectors/index.js";
 import { pushAgentById } from "../connectors/projects/agentPush.js";
 import { PLAN_TOOL_NAME, fromFunctionName, hasExternalEffect, planToolDefinition, resolveTools, toolDefinitions } from "../tools/registry.js";
 import { runStartMessage, runSystemPrompt } from "./prompt.js";
+import { checkNumbers, fixInstruction, noteLine } from "./numberCheck.js";
 import { DATA_TOOL_NAME, compactPayload, dataToolDefinition, queryWithin } from "./dataTool.js";
 import { DATASET_CAP, loadDataset, loadDatasets, removeDatasets, saveDatasets } from "../runs/datasetRepo.js";
 
@@ -185,6 +186,46 @@ export async function reconcileStale(runId, now = Date.now()) {
     r.pendingApproval = null;
     await logEvent(r, { type: "run_failed", level: "error", message: r.error });
   });
+}
+
+/**
+ * Number check on the run's final summary (Agent Autonomy Standard §4): every
+ * figure must be traceable to this run's tool results. One re-ask to fix or
+ * remove unsupported figures, then a note line. Records
+ * output.numbersChecked / output.unsupported. Never throws.
+ */
+async function checkSummaryNumbers(run, deps, timeoutMs) {
+  try {
+    const results = run.messages.filter((m) => m.role === "tool").map((m) => m.content);
+    if (!results.length) return;
+    let r = checkNumbers(run.output.summary, results);
+    if (r.unsupported.length) {
+      try {
+        const res = await deps.callModel(
+          "chatWithTools",
+          { messages: [...run.messages, { role: "user", content: fixInstruction(r.unsupported) }], tools: [], timeoutMs },
+          { purpose: "agent_run", agentId: run.agentId, runId: run.id, actorId: run.ownerId },
+        );
+        run.stats.modelCalls += 1;
+        run.stats.inputTokens += res.usage?.inputTokens || 0;
+        run.stats.outputTokens += res.usage?.outputTokens || 0;
+        if (res.costUsd != null) run.stats.costUsd = Math.round((run.stats.costUsd + res.costUsd) * 1e6) / 1e6;
+        const text = clip(safeText(res.text || "").trim(), 20_000);
+        if (text) {
+          run.output.summary = text;
+          run.messages.push({ role: "assistant", content: res.text || "" });
+          r = checkNumbers(text, results);
+        }
+      } catch (err) {
+        console.error(`[engine] number check re-ask failed for run ${run.id}:`, safeText(err?.message));
+      }
+      if (r.unsupported.length) run.output.summary = `${run.output.summary}\n\n${noteLine(r.unsupported.length)}`;
+    }
+    run.output.numbersChecked = r.numbersChecked;
+    run.output.unsupported = r.unsupported;
+  } catch (err) {
+    console.error("[engine] number check failed:", safeText(err?.message));
+  }
 }
 
 /** Runs (or resumes) a run until it finishes, pauses for approval, or is cancelled. Never throws. */
@@ -366,6 +407,7 @@ async function loop(runId, deps) {
       if (!call) {
         run.output.summary = clip(safeText(res.text || "").trim(), 20_000) || "(The agent finished without a summary.)";
         run.messages.push({ role: "assistant", content: res.text || "" });
+        await checkSummaryNumbers(run, deps, Math.max(5_000, Math.min(MODEL_CALL_TIMEOUT_MS, budgetMs - elapsed())));
         return await finish("succeeded", {
           event: run.output.limitReached ? "Finished at the action limit" : "Run succeeded",
           level: run.output.limitReached ? "warning" : "info",

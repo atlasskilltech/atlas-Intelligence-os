@@ -13,6 +13,7 @@ import { readSuperMemory } from "../memory/superMemory.js";
 import { buildNetwork, summarizeForTool } from "../activity/agentNetwork.js";
 import { etiquettePrompt } from "./etiquette.js";
 import { clockContext } from "./greeting.js";
+import { checkNumbers, fixInstruction, noteLine } from "../engine/numberCheck.js";
 
 /**
  * Home assistant: answers one-off questions ("how many requests are pending?")
@@ -108,7 +109,7 @@ export const MEMORY_TOOLS = [
 export const ACTIVITY_TOOL = {
   name: ACTIVITY_FN,
   description:
-    "What NEXUS and every ATLAS portal agent (AILA, KAIRO, VOYA, NOVA, MIRA, SAGE, ARYA) is doing right now: status (working / waiting / idle / unreachable), " +
+    "What NEXUS and every ATLAS portal agent (AILA, KAIRO, VOYA, NOVA, MIRA, SAGE, ARYA) is doing right now: status (working / active in the last 15 min / waiting / idle / unreachable), " +
     "what each is working on, proposals waiting for a person to confirm, today's counts and the last few activities. Use it for questions like " +
     "\"what are my agents doing?\", \"is AILA busy?\" or \"anything waiting for confirmation?\".",
   parameters: {
@@ -259,12 +260,11 @@ export async function answerQuestion(
   const allowed = projectIds?.length ? new Set(projectIds) : null;
   const sources = [];
   const meta = { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, model: null };
-
-  for (;;) {
-    const last = meta.modelCalls >= MAX_MODEL_CALLS - 1;
+  const toolResults = []; // this turn's tool results, for the number check
+  const ask = async (msgs, withTools) => {
     const res = await deps.callModel(
       "chatWithTools",
-      { messages, ...(tools.length && !last ? { tools } : {}) },
+      { messages: msgs, ...(withTools ? { tools } : {}) },
       { purpose: voice ? "voice" : "chat", actorId: actor.id ?? null },
     );
     meta.modelCalls += 1;
@@ -272,10 +272,18 @@ export async function answerQuestion(
     meta.inputTokens += res.usage?.inputTokens || 0;
     meta.outputTokens += res.usage?.outputTokens || 0;
     meta.costUsd = Math.round((meta.costUsd + (res.costUsd || 0)) * 1e6) / 1e6;
+    return res;
+  };
+
+  for (;;) {
+    const last = meta.modelCalls >= MAX_MODEL_CALLS - 1;
+    const res = await ask(messages, tools.length && !last);
 
     const calls = last ? [] : res.toolCalls || [];
     if (!calls.length) {
-      const answer = safeText(res.text || "").trim() || "I couldn't find an answer to that.";
+      let answer = safeText(res.text || "").trim() || "I couldn't find an answer to that.";
+      // Number check (Agent Autonomy Standard §4): only when the turn read data.
+      if (toolResults.length) answer = await verifyNumbers(answer, { messages, toolResults, ask, meta });
       return { route: "answer", answer: clip(answer, 20_000), sources, meta, ...(accessDenied ? { accessDenied } : {}) };
     }
 
@@ -312,9 +320,36 @@ export async function answerQuestion(
         }
       }
       const body = clip(safeText(JSON.stringify(payload)), TOOL_RESULT_MAX);
+      toolResults.push(body);
       messages.push({ role: "tool", toolCallId: call.id, content: `<tool_result untrusted="true">\n${body}\n</tool_result>` });
     }
   }
+}
+
+/**
+ * Checks the answer's figures against the tool results; re-asks the model ONCE
+ * to fix or remove unsupported ones, then appends a note if any remain.
+ * Records numbersChecked / unsupported on meta. Never throws.
+ */
+export async function verifyNumbers(answer, { messages, toolResults, ask, meta }) {
+  let out = answer;
+  let r = checkNumbers(out, toolResults);
+  if (r.unsupported.length) {
+    try {
+      const fix = await ask([...messages, { role: "assistant", content: out }, { role: "user", content: fixInstruction(r.unsupported) }], false);
+      const text = safeText(fix.text || "").trim();
+      if (text) {
+        out = text;
+        r = checkNumbers(out, toolResults);
+      }
+    } catch (err) {
+      console.error("[assistant] number check re-ask failed:", err?.message);
+    }
+    if (r.unsupported.length) out = `${out}\n\n${noteLine(r.unsupported.length)}`;
+  }
+  meta.numbersChecked = r.numbersChecked;
+  meta.unsupported = r.unsupported;
+  return out;
 }
 
 /**
