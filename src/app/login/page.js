@@ -46,7 +46,7 @@ export default async function LoginPage({ searchParams }) {
     <main className="grid min-h-screen place-items-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex justify-center">
-          <Logo onDark={false} className="h-11" />
+          <Logo onDark={false} className="h-10" />
         </div>
         <div className="rounded-2xl border border-slate-200 bg-surface p-7 shadow-sm">
           <h1 className="text-xl font-extrabold text-brand-600">Sign in</h1>

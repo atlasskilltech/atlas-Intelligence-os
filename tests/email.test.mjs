@@ -241,3 +241,11 @@ test("SMTP: a refused login gives a readable error", async () => {
     server.close();
   }
 });
+
+test("buildEmail: the header carries the IntelligenceOS logo when APP_URL is known", () => {
+  const withUrl = buildEmail({ subject: "S", message: "m", agentName: "A", appUrl: "https://os.atlas.test" });
+  assert.match(withUrl.html, /<img src="https:\/\/os\.atlas\.test\/brand\/logo-on-dark\.png"[^>]*alt="ATLAS IntelligenceOS"/);
+  const noUrl = buildEmail({ subject: "S", message: "m", agentName: "A", appUrl: "" });
+  assert.doesNotMatch(noUrl.html, /<img /);
+  assert.match(noUrl.html, /<b>ATLAS<\/b> IntelligenceOS/);
+});

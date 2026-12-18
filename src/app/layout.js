@@ -12,7 +12,7 @@ export const metadata = {
     template: "%s · ATLAS IntelligenceOS",
   },
   description: "Internal AI Agent Builder for ATLAS SkillTech University employees.",
-  // src/app/icon.svg is the favicon (Next serves it automatically).
+  // src/app/icon.png (favicon) and apple-icon.png are served by Next automatically.
 };
 
 export const viewport = {
