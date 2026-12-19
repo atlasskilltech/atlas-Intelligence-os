@@ -19,14 +19,24 @@ export async function emailApprover({ approverId, person = null, run, toolName =
   const to = who?.email;
   if (!to || !EMAIL_RE.test(to)) return { sent: false, reason: "no email address" };
   const url = getAppUrl();
-  const link = url ? `${url}/runs/${run.id}` : `/runs/${run.id}`;
+  const roleName = role === "backup" ? "backup approver" : "approver";
   const mail = buildEmail({
     subject: `Approval needed: ${run.agentName}`,
+    title: `Approval needed: ${run.agentName}`,
     message:
       `Hello ${who.name || ""},\n\n` +
-      `The agent "${run.agentName}" is waiting for approval to ${toolName}. You are its ${role === "backup" ? "backup approver" : "approver"}, so only you${role === "backup" ? ", the approver" : ", the backup approver"} or an administrator can decide it.\n\n` +
-      `Review and approve or reject it here: ${link}`,
+      `The agent **${run.agentName}** is waiting for approval to ${toolName}. You are its ${roleName}, so only you${role === "backup" ? ", the approver" : ", the backup approver"} or an administrator can decide it.` +
+      (url ? "" : `\n\nOpen IntelligenceOS → Runs → ${run.id} to approve or reject it.`),
+    facts: [
+      ["Agent", run.agentName],
+      ["Waiting to", toolName],
+      ["Your role", roleName],
+      ["Run", run.id],
+    ],
+    cta: url ? { label: "Review and decide", url: `${url}/runs/${run.id}` } : null,
     agentName: run.agentName,
+    from: `This is an automatic email from NEXUS, the ATLAS IntelligenceOS agent.`,
+    reason: `You get it because you are the ${roleName} of the agent "${run.agentName}".`,
   });
   await sendMail({ cfg, to, from: defaultSender(), mail });
   return { sent: true, to };

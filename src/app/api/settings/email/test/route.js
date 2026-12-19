@@ -14,8 +14,16 @@ export async function POST() {
     const from = await getSenderFor(actor.id);
     const mail = buildEmail({
       subject: "IntelligenceOS test email",
-      message: `This is a test email from IntelligenceOS.\n\nYour agents' emails will come from ${from.name} <${from.email}>.`,
+      title: "Your test email arrived",
+      message: "This is a test email from ATLAS IntelligenceOS. Your agents' emails will look like this and come from the sender below.",
+      facts: [
+        ["From name", from.name],
+        ["From address", from.email],
+        ["Sent to", actor.email],
+      ],
       agentName: "Email sender settings",
+      from: "This is an automatic email from NEXUS, the ATLAS IntelligenceOS agent.",
+      reason: "You get it because you pressed \"Send test email\" on the Email sender page.",
     });
     try {
       await sendMail({ cfg, to: actor.email, from, mail });
