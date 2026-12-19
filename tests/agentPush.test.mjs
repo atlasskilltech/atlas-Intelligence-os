@@ -41,8 +41,9 @@ const fake = http.createServer((req, res) => {
       res.end(JSON.stringify(body));
     };
     if (req.headers.authorization !== `Bearer ${KEY}`) return send(401, { error: "bad key" });
-    assert.equal(req.headers["x-intelligenceos-user"], undefined, "pushes never act as a user");
     const p = req.url.replace(/^\/agent-api/, "");
+    // Reading the manifest is done as the admin (to list change actions); pushes never act as a user.
+    if (p !== "/manifest") assert.equal(req.headers["x-intelligenceos-user"], undefined, "pushes never act as a user");
     if (req.method === "GET" && p === "/manifest") {
       return send(200, {
         spec: "atlas-agent-api/1",

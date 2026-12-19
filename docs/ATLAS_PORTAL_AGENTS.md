@@ -142,9 +142,18 @@ Operator checklist for all eleven, with the live health check (`npm run network:
    to `<url>/intos-agents`, so the portal shows them too.
 5. **Using the agent:** the planner and the Home assistant see the project tagged with its agent.
    A broad question reads `<agent>_brain` first; detail goes to `ask_<agent>` in plain language.
-   Writes run straight away as the named user, with only that user's own permissions in the
-   portal (no confirmation step); the answer lists what was changed and anything refused.
-6. Emails must match in both apps (acting-as-user checks the owner's email on every call).
+   Writes run as the named user, with only that user's own permissions in the portal; the answer
+   lists what was changed and anything refused. In agent runs they run straight away. In the Home
+   chat and voice, NEXUS can make one-off changes too (when that person has change actions): it
+   reads the change back and runs it only after the person's next message agrees ("yes", "haan",
+   "kar do" …), which is enforced in code (`mayChangeNow` in `src/lib/assistant/assistant.js`).
+   Recurring or scheduled work still goes to the agent builder.
+6. **What the project page lists:** IntelligenceOS reads what a key allows **as the admin who
+   connects or re-checks it** (`fetchManifestAs`, shown as "Checked as"), because portals such as
+   Web Insight list change actions only for a named person whose role may make changes. If the
+   portal does not know that admin, the key-only list is shown. Each person still gets only the
+   actions the portal allows them.
+7. Emails must match in both apps (acting-as-user checks the owner's email on every call).
 
 ## Example chips (recipes)
 

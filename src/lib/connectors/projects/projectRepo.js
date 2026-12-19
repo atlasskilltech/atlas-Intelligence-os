@@ -118,6 +118,27 @@ export async function fetchManifest(baseUrl, key, { userEmail } = {}) {
   }
 }
 
+/**
+ * What the key allows, read AS a person (the admin connecting / re-checking),
+ * so the stored list includes the change actions a portal offers only to a
+ * named user whose role may make changes (e.g. Web Insight's Full access
+ * actions). Portals list no write actions for a call that names nobody, which
+ * made every project look read-only here. When the portal refuses that person
+ * (not a user there) or no email is known, the key-only list is used instead.
+ * The person checked as is recorded on the manifest (`checkedAs`).
+ */
+export async function fetchManifestAs(baseUrl, key, email) {
+  const who = typeof email === "string" && email.includes("@") ? email.trim().toLowerCase() : null;
+  if (who) {
+    try {
+      return { ...(await fetchManifest(baseUrl, key, { userEmail: who })), checkedAs: who };
+    } catch (err) {
+      if (!err?.userRefused) throw err;
+    }
+  }
+  return { ...(await fetchManifest(baseUrl, key)), checkedAs: null };
+}
+
 /** Safe view for the browser: no key, only its last 4 characters. */
 export function publicProject(p) {
   const { keyBox, eventsBox, ...rest } = p;
@@ -183,7 +204,7 @@ export async function connectProject(actor, { name, baseUrl, key, delegated = fa
   if (Object.keys(fields).length) throw new ProjectError(`Please fix: ${Object.values(fields)[0]}`, 400, fields);
 
   const keyBox = encryptSecret(k); // fails early if the server has no encryption key
-  const manifest = await fetchManifest(url, k);
+  const manifest = await fetchManifestAs(url, k, actor.email);
   const now = new Date().toISOString();
   return updateJson(FILE, EMPTY, (data) => {
     const list = data?.projects || [];
@@ -221,7 +242,7 @@ export async function syncProject(actor, id) {
   let manifest = null;
   let error = null;
   try {
-    manifest = await fetchManifest(p.baseUrl, projectKey(p));
+    manifest = await fetchManifestAs(p.baseUrl, projectKey(p), actor.email);
   } catch (err) {
     if (!err.publicMessage) throw err;
     error = err.publicMessage;
@@ -246,7 +267,8 @@ export async function refreshManifest(id) {
   const p = await getProject(id);
   let manifest;
   try {
-    manifest = await fetchManifest(p.baseUrl, projectKey(p));
+    // Re-read as the person the last admin check used, so change actions stay listed.
+    manifest = await fetchManifestAs(p.baseUrl, projectKey(p), p.manifest?.checkedAs || null);
   } catch {
     return null;
   }
@@ -261,7 +283,7 @@ export async function updateProject(actor, id, { name, enabled, key, delegated, 
   if (key != null && String(key).trim() !== "") {
     const k = cleanKey(key);
     const keyBox = encryptSecret(k);
-    const manifest = await fetchManifest(p.baseUrl, k);
+    const manifest = await fetchManifestAs(p.baseUrl, k, actor.email);
     keyPatch = { keyBox, keyLast4: k.slice(-4), manifest, status: "connected", lastError: null, syncedAt: new Date().toISOString() };
   }
   const n = name != null ? cleanName(name) : null;

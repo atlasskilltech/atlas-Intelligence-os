@@ -91,7 +91,8 @@ test("connect a delegated project: the admin view lists everything the key allow
   const p = await repo.connectProject(admin, { name: "ATLAS Procurement", baseUrl: base, key: KEY, delegated: true });
   assert.equal(p.delegated, true);
   assert.equal(p.manifest.actions.length, 4);
-  assert.equal(hits.at(-1).user, null, "connecting sends no user header");
+  assert.equal(hits.at(-1).user, "admin@example.edu", "connecting reads what the key allows as the admin");
+  assert.equal(p.manifest.checkedAs, "admin@example.edu");
   assert.equal(repo.publicProject(p).delegated, true);
 });
 

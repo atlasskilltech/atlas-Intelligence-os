@@ -121,3 +121,84 @@ test("without voice the prompt has no voice rules", async () => {
   assert.doesNotMatch(calls.model[0].opts.messages[0].content, /VOICE MODE/);
   assert.equal(calls.model[0].meta.purpose, "chat");
 });
+
+// ---------------------------------------------------------------------------
+// One-off changes in a portal (write actions offered to this person)
+// ---------------------------------------------------------------------------
+
+function writeDeps(replies, { writeProjects = 'Project "web_insight" — ATLAS Web Insight\n  - action "create_task": Create task' } = {}) {
+  const base = fakeDeps(replies);
+  base.calls.write = [];
+  Object.assign(base.deps, {
+    describeWrite: async () => writeProjects,
+    writeParameters: () => PARAMS,
+    callWrite: async (o) => {
+      base.calls.write.push(o);
+      return { status: 200, data: { ok: true, done: true }, project: { name: "ATLAS Web Insight" }, links: [] };
+    },
+  });
+  return base;
+}
+
+const CREATE = { id: "w1", name: "atlas_project__write", arguments: { project: "web_insight", action: "create_task", params: { title: "Fix sitemap" } } };
+const READ_BACK = [
+  { role: "user", content: "Create a task in Web Insight to fix the sitemap" },
+  { role: "assistant", content: "I'll create the task “Fix sitemap” in ATLAS Web Insight. Shall I go ahead?" },
+];
+
+test("change actions are offered and described when the person may make changes", async () => {
+  const { deps, calls } = writeDeps([{ text: "ok", toolCalls: [] }]);
+  await answerQuestion({ message: "hello", actor: { id: "u1", email: "a@b.c" } }, deps);
+  assert.deepEqual(calls.model[0].opts.tools.map((t) => t.name).sort(), ["atlas_project__read", "atlas_project__write", "build_agent"]);
+  const system = calls.model[0].opts.messages[0].content;
+  assert.match(system, /Change actions you may use:\n.*create_task/s);
+  assert.doesNotMatch(system, /You cannot change data/);
+});
+
+test("no change actions (read-only key or role), or no signed-in person: no change tool", async () => {
+  const ro = writeDeps([{ text: "ok", toolCalls: [] }], { writeProjects: "" });
+  await answerQuestion({ message: "hello", actor: { id: "u1", email: "a@b.c" } }, ro.deps);
+  assert.ok(!ro.calls.model[0].opts.tools.some((t) => t.name === "atlas_project__write"));
+  assert.match(ro.calls.model[0].opts.messages[0].content, /You cannot change data/);
+  const anon = writeDeps([{ text: "ok", toolCalls: [] }]);
+  await answerQuestion({ message: "hello", actor: {} }, anon.deps);
+  assert.ok(!anon.calls.model[0].opts.tools.some((t) => t.name === "atlas_project__write"));
+});
+
+test("a change is not run without a read-back and the person's yes", async () => {
+  const { deps, calls } = writeDeps([{ text: "", toolCalls: [CREATE] }, { text: "Shall I create it?", toolCalls: [] }]);
+  const r = await answerQuestion({ message: "Create a task in Web Insight to fix the sitemap", actor: { id: "u1", email: "a@b.c" } }, deps);
+  assert.equal(calls.write.length, 0);
+  assert.equal(r.changes, undefined);
+  assert.match(calls.model[1].opts.messages.at(-1).content, /no confirmation yet/);
+});
+
+test("after the read-back, the person's yes runs the change as them", async () => {
+  const { deps, calls } = writeDeps([{ text: "", toolCalls: [CREATE] }, { text: "Done — task created.", toolCalls: [] }]);
+  const r = await answerQuestion({ message: "yes, go ahead", history: READ_BACK, actor: { id: "u1", email: "a@b.c" } }, deps);
+  assert.equal(calls.write.length, 1);
+  assert.equal(calls.write[0].userEmail, "a@b.c");
+  assert.deepEqual(calls.write[0].params, { title: "Fix sitemap" });
+  assert.deepEqual(r.changes, [{ project: "ATLAS Web Insight", action: "create_task" }]);
+});
+
+test("a new question after a read-back is not taken as a yes; Hindi yes is", async () => {
+  const q = writeDeps([{ text: "", toolCalls: [CREATE] }, { text: "ok", toolCalls: [] }]);
+  await answerQuestion({ message: "how many tasks are overdue?", history: READ_BACK, actor: { id: "u1", email: "a@b.c" } }, q.deps);
+  assert.equal(q.calls.write.length, 0);
+  const hi = writeDeps([{ text: "", toolCalls: [CREATE] }, { text: "हो गया।", toolCalls: [] }]);
+  await answerQuestion({ message: "हाँ कर दो", history: READ_BACK, actor: { id: "u1", email: "a@b.c" } }, hi.deps);
+  assert.equal(hi.calls.write.length, 1);
+});
+
+test("mayChangeNow: needs NEXUS's turn last and an agreeing reply", async () => {
+  const { mayChangeNow } = await import("../src/lib/assistant/assistant.js");
+  assert.equal(mayChangeNow([], "yes"), false);
+  assert.equal(mayChangeNow([{ role: "user", content: "x" }], "yes"), false);
+  for (const m of ["yes", "Yes please", "ok.", "confirm", "go ahead", "haan", "theek hai", "kar do", "जी हाँ"]) {
+    assert.equal(mayChangeNow(READ_BACK, m), true, m);
+  }
+  for (const m of ["yesterday's tasks", "okra", "hari", "create another task", "what is pending"]) {
+    assert.equal(mayChangeNow(READ_BACK, m), false, m);
+  }
+});
