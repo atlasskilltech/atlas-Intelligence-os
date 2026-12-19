@@ -243,10 +243,11 @@ const badges = () =>
       `<td style="padding-left:4px"><span style="display:inline-block;background:${b.bg};color:#ffffff;font-family:${FONT};font-size:10px;font-weight:bold;letter-spacing:.3px;padding:3px 6px;border-radius:3px">${b.label}</span></td>`,
   ).join("");
 
-function header({ appUrl, agentLabel }) {
-  const logo = agentLogoUrl(appUrl, SUPER_AGENT.name, 96);
+function header({ appUrl, agentLabel, logo: withLogo = true }) {
+  // The NEXUS avatar heads EVERY email (agent and system mail alike); `logo: false` opts out.
+  const logo = withLogo === false ? "" : agentLogoUrl(appUrl, SUPER_AGENT.name, 96);
   const logoCell = logo
-    ? `<td width="52" style="width:52px;padding-right:12px;vertical-align:middle"><img src="${esc(logo)}" width="48" height="48" alt="${esc(SUPER_AGENT.name)} — ATLAS IntelligenceOS agent" border="0" style="display:block;border:0;outline:none;width:48px;height:48px;border-radius:24px;background:#ffffff"></td>`
+    ? `<td width="52" style="width:52px;padding-right:12px;vertical-align:middle"><img src="${esc(logo)}" width="48" height="48" alt="${esc(SUPER_AGENT.name)}" border="0" style="display:block;border:0;outline:none;width:48px;height:48px;border-radius:24px;background:#ffffff"></td>`
     : "";
   return (
     `<tr><td class="es-pad" style="background:${GREEN};background-image:linear-gradient(135deg,${GREEN_DARK},#22a55a);padding:20px 24px 20px">` +
@@ -308,8 +309,9 @@ const STYLE =
  *   agentLabel– second line of the header (e.g. the agent's name)
  *   from      – footer "who sent it" sentence
  *   reason    – footer "why you got this" sentence
+ *   logo      – false: no avatar image in the header (default: the NEXUS avatar on every email)
  */
-export function buildBrandedEmail({ subject, title, message = "", facts, report, cta, agentLabel, from, reason, appUrl = "", noReply = true }) {
+export function buildBrandedEmail({ subject, title, message = "", facts, report, cta, agentLabel, from, reason, appUrl = "", noReply = true, logo = true }) {
   const base = baseUrlOf(appUrl);
   const finalSubject = oneLine(subject, 200) || "Update from ATLAS IntelligenceOS";
   const label = oneLine(agentLabel, 80) || `${SUPER_AGENT.name} agent`;
@@ -334,7 +336,7 @@ export function buildBrandedEmail({ subject, title, message = "", facts, report,
       `<body style="margin:0;padding:0;background:#f3f4f6">` +
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td class="es-wrap" align="center" style="padding:24px 12px">` +
       `<table class="es-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb">` +
-      header({ appUrl: base, agentLabel: label }) +
+      header({ appUrl: base, agentLabel: label, logo }) +
       `<tr><td class="es-pad" style="padding:24px;font-family:${FONT}">${body}</td></tr>` +
       `<tr><td class="es-pad" style="padding:14px 24px;border-top:1px solid #e5e7eb;background:#f9fafb;font-family:${FONT};font-size:11px;line-height:1.6;color:#6b7280">${footerLines.join("<br>")}</td></tr>` +
       `</table></td></tr></table></body></html>`
