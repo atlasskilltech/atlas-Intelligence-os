@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret } from "../../security/secretBox.js";
 import { readJson, updateJson } from "../../storage/jsonFile.js";
 import { parseBody } from "../http/parseBody.js";
 import { safeFetch } from "../http/safeFetch.js";
-import { isPortalAgentId } from "../../portals/portalAgents.js";
+import { isPortalAgentId, portalAgentFor } from "../../portals/portalAgents.js";
 import { ManifestError, parseManifest } from "./manifest.js";
 
 /**
@@ -118,14 +118,19 @@ export async function fetchManifest(baseUrl, key, { userEmail } = {}) {
   }
 }
 
+/** True for the ATLAS Web Insight (IRIS) connection — matched by preset id, IRIS actions, host or name. */
+export function isWebInsightProject(project) {
+  return portalAgentFor(project)?.id === "web_insight";
+}
+
 /**
  * What the key allows, read AS a person (the admin connecting / re-checking),
- * so the stored list includes the change actions a portal offers only to a
- * named user whose role may make changes (e.g. Web Insight's Full access
- * actions). Portals list no write actions for a call that names nobody, which
- * made every project look read-only here. When the portal refuses that person
- * (not a user there) or no email is known, the key-only list is used instead.
- * The person checked as is recorded on the manifest (`checkedAs`).
+ * so the stored list includes the change actions Web Insight offers only to a
+ * named user whose role may make changes (its "Full access" key actions). Web
+ * Insight lists no write actions for a call that names nobody, which made it
+ * look read-only here. When it refuses that person (not a user there) or no
+ * email is known, the key-only list is used instead. The person checked as is
+ * recorded on the manifest (`checkedAs`).
  */
 export async function fetchManifestAs(baseUrl, key, email) {
   const who = typeof email === "string" && email.includes("@") ? email.trim().toLowerCase() : null;
@@ -137,6 +142,15 @@ export async function fetchManifestAs(baseUrl, key, email) {
     }
   }
   return { ...(await fetchManifest(baseUrl, key)), checkedAs: null };
+}
+
+/**
+ * The manifest to store for a project. ONLY ATLAS Web Insight is read as the
+ * admin (fetchManifestAs); every other project is read exactly as before (key
+ * only, no person).
+ */
+async function readManifest(project, key, email) {
+  return isWebInsightProject(project) ? fetchManifestAs(project.baseUrl, key, email) : fetchManifest(project.baseUrl, key);
 }
 
 /** Safe view for the browser: no key, only its last 4 characters. */
@@ -204,7 +218,7 @@ export async function connectProject(actor, { name, baseUrl, key, delegated = fa
   if (Object.keys(fields).length) throw new ProjectError(`Please fix: ${Object.values(fields)[0]}`, 400, fields);
 
   const keyBox = encryptSecret(k); // fails early if the server has no encryption key
-  const manifest = await fetchManifestAs(url, k, actor.email);
+  const manifest = await readManifest({ name: n, baseUrl: url, portalAgentId }, k, actor.email);
   const now = new Date().toISOString();
   return updateJson(FILE, EMPTY, (data) => {
     const list = data?.projects || [];
@@ -242,7 +256,7 @@ export async function syncProject(actor, id) {
   let manifest = null;
   let error = null;
   try {
-    manifest = await fetchManifestAs(p.baseUrl, projectKey(p), actor.email);
+    manifest = await readManifest(p, projectKey(p), actor.email);
   } catch (err) {
     if (!err.publicMessage) throw err;
     error = err.publicMessage;
@@ -267,8 +281,8 @@ export async function refreshManifest(id) {
   const p = await getProject(id);
   let manifest;
   try {
-    // Re-read as the person the last admin check used, so change actions stay listed.
-    manifest = await fetchManifestAs(p.baseUrl, projectKey(p), p.manifest?.checkedAs || null);
+    // Web Insight: re-read as the person the last admin check used, so change actions stay listed.
+    manifest = await readManifest(p, projectKey(p), p.manifest?.checkedAs || null);
   } catch {
     return null;
   }
@@ -283,7 +297,7 @@ export async function updateProject(actor, id, { name, enabled, key, delegated, 
   if (key != null && String(key).trim() !== "") {
     const k = cleanKey(key);
     const keyBox = encryptSecret(k);
-    const manifest = await fetchManifestAs(p.baseUrl, k, actor.email);
+    const manifest = await readManifest(p, k, actor.email);
     keyPatch = { keyBox, keyLast4: k.slice(-4), manifest, status: "connected", lastError: null, syncedAt: new Date().toISOString() };
   }
   const n = name != null ? cleanName(name) : null;

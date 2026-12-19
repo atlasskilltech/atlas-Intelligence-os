@@ -1,5 +1,6 @@
-// What a key allows is read AS the admin, so change actions a portal offers
-// only to a named user (e.g. Web Insight's Full access) are listed. Run with: npm test
+// ATLAS Web Insight only: what its key allows is read AS the admin, so the
+// change actions it offers only to a named user (Full access) are listed.
+// Every other project is still read with the key only. Run with: npm test
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -66,4 +67,17 @@ test("connect stores the manifest read as the connecting admin", async () => {
   // A system refresh keeps reading as that admin, so the change actions stay listed.
   const r = await repo.refreshManifest(p.id);
   assert.deepEqual(r.manifest.actions.map((a) => a.id), ["search_tasks", "create_task"]);
+});
+
+test("only ATLAS Web Insight is read as the admin; other projects are read with the key only, as before", async () => {
+  const admin = { id: "a1", name: "Admin", role: "admin", email: "admin@example.edu" };
+  assert.equal(repo.isWebInsightProject({ name: "ATLAS Web Insight", baseUrl: base }), true);
+  assert.equal(repo.isWebInsightProject({ name: "x", baseUrl: "https://webinsight.atlasskilltech.app/api/agent-api" }), true);
+  assert.equal(repo.isWebInsightProject({ name: "ATLAS Procurement", baseUrl: base }), false);
+  const other = await repo.connectProject(admin, { name: "ATLAS Procurement", baseUrl: `${base}/other`, key: "atl_key_0123456789abcdef" });
+  assert.equal(seen.at(-1), null, "no person named for another project");
+  assert.deepEqual(other.manifest.actions.map((a) => a.id), ["search_tasks"]);
+  assert.equal(other.manifest.checkedAs, undefined);
+  await repo.syncProject(admin, other.id);
+  assert.equal(seen.at(-1), null, "re-check of another project names no person");
 });

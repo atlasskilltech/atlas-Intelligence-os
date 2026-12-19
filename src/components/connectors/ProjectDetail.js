@@ -127,14 +127,10 @@ export default function ProjectDetail({ initialProject, isAdmin }) {
               />
               <ActionGroup
                 title="Can change data"
-                note={`Runs as the signed-in person, with only their own permissions in ${p.name}. In chat, NEXUS reads the change back and waits for a “yes” first. Only simulated in test runs.`}
+                note="Always asks the agent's owner for approval first. Only simulated in test runs."
                 tone="warning"
                 actions={writes}
-                empty={
-                  p.manifest.checkedAs
-                    ? `Nothing for ${p.manifest.checkedAs}: this key or that person's role in ${p.name} can't change data.`
-                    : "None listed. Click “Re-check access”: change actions are listed only when checked as a person who may make changes."
-                }
+                empty="This key can't change anything — read only."
               />
               {p.manifest.skipped?.length > 0 && (
                 <div>
@@ -164,7 +160,7 @@ export default function ProjectDetail({ initialProject, isAdmin }) {
                 ["Key", <span key="k" className="font-mono">{p.keyHint}</span>],
                 ["Key name", p.manifest.key.name || "—"],
                 ["Access level", p.manifest.key.access || "Custom"],
-                ["Checked as", p.manifest.checkedAs || "The key only (no person)"],
+                ...(p.manifest.checkedAs ? [["Checked as", p.manifest.checkedAs]] : []),
                 ["Acts as", "The signed-in user (always)"],
                 ["Key expires", p.manifest.key.expiresAt ? when(p.manifest.key.expiresAt) : "Never"],
                 ["Last checked", when(p.syncedAt)],

@@ -202,3 +202,22 @@ test("mayChangeNow: needs NEXUS's turn last and an agreeing reply", async () => 
     assert.equal(mayChangeNow(READ_BACK, m), false, m);
   }
 });
+
+test("a change in any project other than ATLAS Web Insight is refused", async () => {
+  const { deps, calls } = writeDeps([
+    { text: "", toolCalls: [{ id: "w2", name: "atlas_project__write", arguments: { project: "crm", action: "update_lead", params: {} } }] },
+    { text: "I can't change that here.", toolCalls: [] },
+  ]);
+  deps.isChangeProject = async (id) => id === "web_insight";
+  await answerQuestion({ message: "yes", history: READ_BACK, actor: { id: "u1", email: "a@b.c" } }, deps);
+  assert.equal(calls.write.length, 0);
+  assert.match(calls.model[1].opts.messages.at(-1).content, /only possible in ATLAS Web Insight/);
+});
+
+test("with Web Insight change actions, build_agent still covers changes in every other system", async () => {
+  const { deps, calls } = writeDeps([{ text: "ok", toolCalls: [] }]);
+  await answerQuestion({ message: "hello", actor: { id: "u1", email: "a@b.c" } }, deps);
+  const build = calls.model[0].opts.tools.find((t) => t.name === "build_agent");
+  assert.match(build.description, /OTHER than ATLAS Web Insight/);
+  assert.match(calls.model[0].opts.messages[0].content, /every other portal stays read-only/i);
+});
