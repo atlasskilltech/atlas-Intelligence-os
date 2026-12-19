@@ -39,7 +39,7 @@ for (const [kind, make] of Object.entries(KINDS)) {
     const m = make(BASE);
     assert.match(m.html, /<b>ATLAS<\/b> SkillTech University/, "wordmark as text");
     assert.match(m.html, /<b>IntelligenceOS<\/b>/, "portal name");
-    assert.match(m.html, /<img src="https:\/\/os\.atlas\.test\/brand\/agents\/nexus-96\.png" width="48" height="48" alt="[^"]+" border="0"/);
+    assert.match(m.html, /<img src="https:\/\/os\.atlas\.test\/brand\/agents\/nexus-96\.png" width="48" height="48" alt="NEXUS" border="0"/);
     assert.match(m.html, /@media \(max-width:640px\)/);
     assert.match(m.html, /Please do not reply/);
     assert.match(m.html, /automatic email from/);
@@ -81,6 +81,16 @@ test("logo PNGs exist for NEXUS and every portal agent; URL is absolute https", 
   assert.equal(agentLogoUrl("https://os.atlas.test/", "NEXUS"), "https://os.atlas.test/brand/agents/nexus-96.png");
   assert.equal(agentLogoUrl("", "NEXUS"), "");
   assert.equal(agentLogoUrl("javascript:x", "NEXUS"), "");
+});
+
+test("system mail (no agent) carries the NEXUS avatar; logo:false opts out", () => {
+  const sys = buildBrandedEmail({ subject: "Approval needed", message: "Please review.", from: "Sent by ATLAS IntelligenceOS approvals.", appUrl: BASE });
+  assert.match(sys.html, /<img src="https:\/\/os\.atlas\.test\/brand\/agents\/nexus-96\.png" width="48" height="48" alt="NEXUS" border="0"/);
+  assert.match(sys.html, /Sent by ATLAS IntelligenceOS approvals\./);
+  assert.doesNotMatch(sys.html, /automatic email from/, "system footer keeps its own sender line");
+  const none = buildBrandedEmail({ subject: "No image", message: "m", appUrl: BASE, logo: false });
+  assert.doesNotMatch(none.html, /<img /);
+  assert.match(none.html, /<b>ATLAS<\/b> SkillTech University/);
 });
 
 test("public/brand stays outside the login gate (email images load)", async () => {
