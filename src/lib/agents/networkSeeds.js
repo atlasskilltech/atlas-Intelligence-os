@@ -8,11 +8,12 @@ import { createAgent } from "./agentRepo.js";
 
 /**
  * Standing NEXUS work (ATLAS Agent Autonomy Standard, Phase 5 — hub side).
- * Two agents are seeded once, ENABLED, owned and approved by the first
- * administrator:
+ * Two agents are seeded once, ENABLED, created as the first administrator
+ * (no approver set; their emails go to the approver/backup a person names on
+ * them, else the Tech mailbox — never to that administrator):
  *   - "Network daily briefing" — daily 07:15 IST: every connected portal's
  *     brain + activity (read actions only), each agent's health and the
- *     cross-portal risks, emailed and notified to the owner.
+ *     cross-portal risks, emailed (named approver/backup, else Tech mailbox) and notified.
  *   - "Network watcher" — hourly: alerts only when a portal is unreachable,
  *     its daily analysis did not run, or owner items wait more than 48h.
  *
@@ -28,9 +29,14 @@ const claimDir = () => path.resolve(getDataDir(), "seed-claims");
 
 const actionList = (field) => PORTAL_AGENTS.map((a) => `${a.persona} (${a.portal}): ${a[field]}`).join("; ");
 
-/** The two seed configs (pure). `approverId` = the owner's actor id. */
-export function seedConfigs(approverId) {
-  const approvers = approverId ? { approverId, backupApproverId: null } : {};
+/**
+ * The two seed configs (pure). No approver is set: the first administrator the
+ * seed runs as was picked by ROLE, and a Super Admin is never put on an agent
+ * email by a default (owner rule, Dec 2026). A person can name an approver /
+ * backup on the agent; until then its emails go to the Tech mailbox.
+ */
+export function seedConfigs() {
+  const approvers = {};
   const briefing = {
     name: "Network daily briefing",
     description:
@@ -111,7 +117,7 @@ export async function seedNetworkAgents(deps = {}) {
       return out;
     }
     const create = deps.create || createAgent;
-    for (const [key, config] of Object.entries(seedConfigs(admin.id))) {
+    for (const [key, config] of Object.entries(seedConfigs())) {
       if (!(await claimSeed(key))) {
         out.skipped.push({ key, reason: "already seeded" });
         continue;

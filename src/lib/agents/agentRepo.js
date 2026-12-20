@@ -176,7 +176,9 @@ export async function createAgent(actor, rawConfig, { activate = false, lookup, 
   const now = new Date().toISOString();
   const rec = {
     id: newId(),
-    ...(seedKey ? { seedKey: String(seedKey).slice(0, 80) } : {}),
+    // seedOwnerId: the administrator the SYSTEM assigned as owner (picked by role, not by a
+    // person) — its emails go to the named approver/backup or the Tech mailbox, never to it.
+    ...(seedKey ? { seedKey: String(seedKey).slice(0, 80), seedOwnerId: actor.id } : {}),
     ownerId: actor.id,
     ownerEmail: actor.email || null,
     ownerRole: actor.role || null,

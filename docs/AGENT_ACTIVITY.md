@@ -103,8 +103,11 @@ Query: `since` (ISO, optional), `limit` (default 30, max 100). Returns:
   - Waiting NEXUS approvals are expired (7 days) on every scheduler tick.
   - Number check (`src/lib/engine/numberCheck.js`) on chat answers and run summaries: figures not
     found in the turn's tool results → one re-ask, then a "Note: N figure(s)…" line.
-  - Seeded once (by fixed key, enabled, owned + approved by the first admin): "Network daily
-    briefing" (daily 07:15 IST) and "Network watcher" (hourly, alerts only on a problem).
+  - Seeded once (by fixed key, enabled, created as the first admin, NO approver set): "Network daily
+    briefing" (daily 07:15 IST) and "Network watcher" (hourly, alerts only on a problem). Their
+    emails (and approval emails) go to the approver / backup a person names on the agent, else the
+    Tech mailbox (`TECH_COPY_EMAIL`, default tech@atlasuniversity.edu.in) — never to the admin the
+    seed ran as (`src/lib/agents/agentMailRecipients.js`, owner rule Dec 2026).
 - Avatars as static files + an `AgentAvatar` React component; reuse on Plugins/project cards
   and the NEXUS voice/chat header.
 

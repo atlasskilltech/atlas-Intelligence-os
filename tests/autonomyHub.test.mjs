@@ -224,15 +224,15 @@ test("housekeeping retries the seed while there is no administrator", async () =
 // ---------------------------------------------------------------------------
 // Seeds
 // ---------------------------------------------------------------------------
-test("seed configs are valid agents: daily 07:15 IST briefing + hourly watcher, read-only portal access, approver = owner", () => {
-  const cfgs = seeds.seedConfigs("u_1");
+test("seed configs are valid agents: daily 07:15 IST briefing + hourly watcher, read-only portal access, no approver by default", () => {
+  const cfgs = seeds.seedConfigs();
   const b = agents.prepareConfig(cfgs[seeds.SEED_KEYS.briefing]);
   const w = agents.prepareConfig(cfgs[seeds.SEED_KEYS.watcher]);
   assert.equal(b.name, "Network daily briefing");
   assert.deepEqual([b.trigger.schedule.frequency, b.trigger.schedule.time, b.trigger.schedule.timezone], ["daily", "07:15", "Asia/Kolkata"]);
   assert.equal(w.trigger.schedule.frequency, "hourly");
   for (const c of [b, w]) {
-    assert.equal(c.approverId, "u_1");
+    assert.equal(c.approverId, null, "no Super Admin is set as approver by the seed");
     assert.ok(!c.tools.includes("atlas_project.write"), "read actions only");
     assert.ok(c.tools.includes("atlas_project.read") && c.tools.includes("email.email_owner") && c.tools.includes("notify.notify_owner"));
   }
@@ -249,7 +249,8 @@ test("seeding: as the first admin, enabled, once by fixed key; deleted agents ar
   const briefing = list.find((a) => a.seedKey === seeds.SEED_KEYS.briefing);
   assert.equal(briefing.status, "active");
   assert.equal(briefing.ownerId, "local-user");
-  assert.equal(briefing.config.approverId, "local-user");
+  assert.equal(briefing.config.approverId, null);
+  assert.equal(briefing.seedOwnerId, "local-user", "the seed records which admin it ran as");
 
   const r2 = await seeds.seedNetworkAgents({ admin });
   assert.deepEqual(r2.seeded, []);
