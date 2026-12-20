@@ -147,7 +147,7 @@ export default function Sidebar({ aiConfigured, recentAgents = [], user = null, 
               )}
             </button>
           </li>
-          {PRIMARY_NAV.map((item) => (
+          {PRIMARY_NAV.filter((item) => !item.adminOnly || user?.role === "admin").map((item) => (
             <li key={item.href}>
               <NavLink item={item} active={item.href === current} onNavigate={onNavigate} compact={compact} />
             </li>

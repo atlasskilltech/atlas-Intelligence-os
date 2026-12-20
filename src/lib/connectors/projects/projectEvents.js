@@ -9,6 +9,7 @@ import { addActivities, mergeStatus, slimStatus } from "../../activity/activityC
 import { callAction } from "./projectConnector.js";
 import { ProjectError, USER_AGENT, getProject, patchProject, projectKey } from "./projectRepo.js";
 import { RoleRequired, isAdminRole } from "../../security/roleAccess.js";
+import { appendEmails } from "../../emailLog/emailLogStore.js";
 
 /**
  * Two-way projects (ATLAS CRM, ATLAS Career Services …).
@@ -224,6 +225,8 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
       if (st) m.status = mergeStatus(m.status || null, st);
       break;
     }
+    case "email.sent":
+      break; // the rows go to the Email Log store (receiveEvent), not the mirror
     case "policy.updated":
       if (data.policy && typeof data.policy === "object") m.policy = data.policy;
       break;
@@ -234,11 +237,21 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
     m.agents = Object.fromEntries(Object.entries(m.agents).slice(-MAX_AGENTS));
   }
   // Activity has its own ring; keeping it out of the change log stops it pushing agent changes out.
-  if (event !== "agent.activity") m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
+  if (event !== "agent.activity" && event !== "email.sent") m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
   m.log = m.log.slice(0, MAX_LOG);
   if (payload.id) m.deliveries = [str(payload.id, 80), ...m.deliveries].slice(0, MAX_DELIVERIES);
   m.lastEventAt = now();
   return m;
+}
+
+/** The event's time in ms (occurredAt | at | timestamp | x-atlas-timestamp), or NaN. Pure. */
+export function eventTime(payload, headers) {
+  for (const v of [payload?.occurredAt, payload?.at, payload?.timestamp, headers?.get?.("x-atlas-timestamp")]) {
+    if (v == null || v === "") continue;
+    const n = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : /^\d{9,13}$/.test(String(v)) ? Number(v) * (String(v).length <= 10 ? 1000 : 1) : Date.parse(String(v));
+    if (Number.isFinite(n)) return n;
+  }
+  return NaN;
 }
 
 /**
@@ -270,17 +283,23 @@ export async function receiveEvent(projectId, raw, headers, { nowMs = Date.now()
     throw new EventError("Body must be JSON.");
   }
   if (!payload || typeof payload !== "object" || typeof payload.event !== "string") throw new EventError("Missing event.");
-  const at = Date.parse(payload.occurredAt || headers.get("x-atlas-timestamp") || "");
+  // Portals reuse their own envelope: the time may be `occurredAt`, `at` or `timestamp`.
+  const at = eventTime(payload, headers);
   if (!Number.isFinite(at) || Math.abs(nowMs - at) > MAX_AGE_MS) throw new EventError("Event is too old or its time is wrong.", 400);
 
-  const result = await updateJson(FILE, EMPTY, (data) => {
+  const result = await updateJson(FILE, EMPTY, async (data) => {
     const all = { ...(data?.projects || {}) };
     const cur = all[projectId] || {};
     if (payload.id && (cur.deliveries || []).includes(String(payload.id))) {
       return { value: undefined, result: { accepted: true, duplicate: true, event: payload.event } };
     }
+    // Email Log rows are stored under the lock, BEFORE the delivery is marked seen:
+    // a storage failure then refuses the event and the portal's retry is not lost.
+    // The portal is the project this callback belongs to, never a body field.
+    let emails = null;
+    if (payload.event === "email.sent") emails = await appendEmails(projectId, p.name, payload.data?.emails, { nowMs });
     all[projectId] = applyEvent(cur, payload, { baseUrl: p.baseUrl });
-    return { value: { projects: all }, result: { accepted: true, event: payload.event } };
+    return { value: { projects: all }, result: { accepted: true, event: payload.event, ...(emails ? { stored: emails.stored } : {}) } };
   });
   if (!result.duplicate) {
     await patchProject(projectId, { events: { ...(p.events || {}), lastEventAt: now(), lastEvent: str(payload.event, 60) } }).catch(() => {});

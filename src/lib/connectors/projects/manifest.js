@@ -58,6 +58,10 @@ const manifestSchema = z.object({
   intosAgents: z.unknown().optional(),
   // Agent Owner Standard: `agent.owner` / `agent.backup` = { name, email } (optional).
   agent: z.unknown().optional(),
+  // Email Log & Block List contract v1: where IntelligenceOS pushes the block list,
+  // and the event the portal sends for every email. Optional; malformed → ignored.
+  emailBlocklist: z.unknown().optional(),
+  emailLog: z.unknown().optional(),
 });
 
 const eventsSchema = z.object({
@@ -81,6 +85,18 @@ export function parseIntosAgents(raw) {
   if (!r.success) return null;
   if (/[{}]/.test(r.data.push) || r.data.push.split("/").some((x) => x === "." || x === "..")) return null;
   return { push: r.data.push };
+}
+
+/** { push } or null — where IntelligenceOS sends the email block list (Email Log contract v1). */
+export function parseEmailBlocklist(raw) {
+  return parseIntosAgents(raw);
+}
+
+/** { event } or null — the event the portal sends for each email it sends. */
+export function parseEmailLog(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const event = typeof raw.event === "string" && /^[a-z][a-z0-9_.]{0,59}$/.test(raw.event) ? raw.event : "email.sent";
+  return { event };
 }
 
 const EMAIL_RE = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[^\s@<>"]{2,}$/;
@@ -124,6 +140,8 @@ export function parseManifest(doc) {
   const events = parseEvents(top.data.events);
   const intosAgents = parseIntosAgents(top.data.intosAgents);
   const agentOwner = parseAgentOwner(top.data.agent);
+  const emailBlocklist = parseEmailBlocklist(top.data.emailBlocklist);
+  const emailLog = parseEmailLog(top.data.emailLog);
   const actions = [];
   const skipped = [];
   const seen = new Set();
@@ -170,7 +188,7 @@ export function parseManifest(doc) {
     seen.add(a.id);
     actions.push({ ...a, risk: a.method === "POST" ? "write" : a.risk });
   }
-  return { project, key, actions, skipped, ...(events ? { events } : {}), ...(intosAgents ? { intosAgents } : {}), ...(agentOwner ? { agentOwner } : {}) };
+  return { project, key, actions, skipped, ...(events ? { events } : {}), ...(intosAgents ? { intosAgents } : {}), ...(agentOwner ? { agentOwner } : {}), ...(emailBlocklist ? { emailBlocklist } : {}), ...(emailLog ? { emailLog } : {}) };
 }
 
 /**
