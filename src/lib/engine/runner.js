@@ -7,6 +7,7 @@ import { getSecretValues } from "../config/env.js";
 import { addNotification } from "../notifications/notificationRepo.js";
 import { emailForActorId, personForActorId } from "../users/userRepo.js";
 import { emailApprover } from "./approvalNotify.js";
+import { approvalEmailTargets, getTechMailbox, seedAutoOwnerId, seededAgentMailTo } from "../agents/agentMailRecipients.js";
 import {
   ACTIVE_STATUSES,
   RunConflict,
@@ -85,7 +86,11 @@ export async function startRun(actor, agentId, { mode = "test", input = "", trig
   // Projects that act as the signed-in user need the OWNER's email (not whoever pressed Run).
   const ownerEmail = agent.ownerId === actor.id ? actor.email || null : await emailForActorId(agent.ownerId);
   const approvers = await resolveApprovers(agent.config);
-  return createRun({ agent, actor, mode, trigger, ownerEmail, approvers, input: String(input || "").trim().slice(0, 2000) });
+  // A seeded agent's owner was picked by role (the first admin): its email goes to the
+  // approver/backup a person named, else the Tech mailbox — never to that admin.
+  const mailTo = seededAgentMailTo(agent, approvers);
+  const seed = agent.seedKey ? { key: agent.seedKey, autoOwnerId: seedAutoOwnerId(agent) } : null;
+  return createRun({ agent, actor, mode, trigger, ownerEmail, approvers, mailTo, seed, input: String(input || "").trim().slice(0, 2000) });
 }
 
 /** { approver, backup } — each { id, name, email } — for an agent's named approvers, or null when none is set. */
@@ -273,7 +278,7 @@ async function loop(runId, deps) {
   const projectIds = config.connectors?.projects?.length ? config.connectors.projects : null; // agent locked to chosen connectors
   // The plan's own text, so the projects its steps name are listed first and in full.
   const planText = [config.instructions, ...(config.steps || []).flatMap((s) => [s.title, s.details, s.successCriteria])].filter(Boolean).join("\n");
-  const resolved = await resolveTools(config.tools, deps.executors, { ownerEmail: run.ownerEmail, projectIds, planText });
+  const resolved = await resolveTools(config.tools, deps.executors, { ownerEmail: run.ownerEmail, mailTo: Array.isArray(run.mailTo) ? run.mailTo : null, projectIds, planText });
   const executable = (id) => resolved.ready.has(id);
   const actionTools = toolDefinitions(config.tools, deps.executors, resolved);
   const planTool = planToolDefinition(config.steps);
@@ -547,7 +552,7 @@ async function executeTool(run, toolId, toolCallId, args, deps) {
   const executor = deps.executors[toolId];
   const started = Date.now();
   const ctx = {
-    run: { id: run.id, agentId: run.agentId, agentName: run.agentName, ownerId: run.ownerId, ownerEmail: run.ownerEmail ?? null, mode: run.mode, projectIds: run.config?.connectors?.projects?.length ? run.config.connectors.projects : null },
+    run: { id: run.id, agentId: run.agentId, agentName: run.agentName, ownerId: run.ownerId, ownerEmail: run.ownerEmail ?? null, mailTo: Array.isArray(run.mailTo) && run.mailTo.length ? run.mailTo : null, mode: run.mode, projectIds: run.config?.connectors?.projects?.length ? run.config.connectors.projects : null },
     addReport: async (report) => {
       run.output.reports.push({ ...report, createdAt: new Date().toISOString() });
       if (run.output.reports.length > 10) run.output.reports.shift();
@@ -720,11 +725,16 @@ async function notifyApprovers(deps, run, what, save) {
         console.error("[engine] approver notification failed:", err?.message);
       }
     }
-    if (deps.emailApprover) {
-      Promise.resolve()
-        .then(() => deps.emailApprover({ approverId: a.id, person: a.person, run: { id: run.id, agentName: run.agentName }, toolName: what, role: a.role }))
-        .catch((err) => console.error("[engine] approver email failed:", err?.message));
-    }
+  }
+  if (!deps.emailApprover) return;
+  // Seeded agents: the administrator the seed assigned is not emailed; nobody named → the Tech mailbox.
+  const { emailList, techFallback } = approvalEmailTargets(run, list);
+  const sends = emailList.map((a) => ({ approverId: a.id, person: a.person, role: a.role }));
+  if (techFallback) sends.push({ approverId: null, person: { name: "Tech team", email: getTechMailbox() }, role: "tech" });
+  for (const e of sends) {
+    Promise.resolve()
+      .then(() => deps.emailApprover({ ...e, run: { id: run.id, agentName: run.agentName }, toolName: what }))
+      .catch((err) => console.error("[engine] approver email failed:", err?.message));
   }
 }
 

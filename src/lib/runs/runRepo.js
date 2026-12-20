@@ -87,7 +87,7 @@ async function writeIndex(run) {
   });
 }
 
-export async function createRun({ agent, actor, mode, trigger, input, ownerEmail = null, approvers = null }) {
+export async function createRun({ agent, actor, mode, trigger, input, ownerEmail = null, approvers = null, mailTo = null, seed = null }) {
   const now = new Date().toISOString();
   const run = {
     id: `run_${randomBytes(6).toString("hex")}`,
@@ -98,6 +98,10 @@ export async function createRun({ agent, actor, mode, trigger, input, ownerEmail
     startedBy: actor.id,
     // Named approver / backup ({ id, name, email } each, or null) resolved when the run starts.
     approvers,
+    // Seeded agents only: where its emails go (named approver/backup, else the Tech
+    // mailbox) and which owner the seed assigned. Null for an agent a person created.
+    mailTo,
+    seed,
     mode,
     trigger,
     input: input || "",

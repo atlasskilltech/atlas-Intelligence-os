@@ -134,16 +134,20 @@ const emailOwner = {
     },
   },
   async isReady(ctx = {}) {
-    return Boolean(getEmailConfig() && (ctx.ownerEmail === undefined || ctx.ownerEmail));
+    return Boolean(getEmailConfig() && (ctx.ownerEmail === undefined || ctx.ownerEmail || ctx.mailTo?.length));
   },
   async describe(ctx = {}) {
+    if (ctx.mailTo?.length) return `This is a system agent: the email goes to ${ctx.mailTo.join(", ")}; you cannot choose the recipient.`;
     return ctx.ownerEmail ? `The email always goes to the agent's owner (${ctx.ownerEmail}); you cannot choose the recipient.` : "";
   },
   async execute(args, ctx) {
     const cfg = getEmailConfig();
     if (!cfg) throw new Error("Email is not set up on the server (add SMTP_HOST/SMTP_USER/SMTP_PASS or SENDGRID_API_KEY).");
-    const to = ctx.run?.ownerEmail;
-    if (!to || !EMAIL_RE.test(to)) throw new Error("The agent's owner has no email address on file, so the email was not sent.");
+    // A SEEDED agent (owner picked by role) mails its named approver/backup, else the Tech
+    // mailbox (run.mailTo); an agent a person created mails its owner.
+    const list = (Array.isArray(ctx.run?.mailTo) && ctx.run.mailTo.length ? ctx.run.mailTo : [ctx.run?.ownerEmail]).filter((e) => e && EMAIL_RE.test(e));
+    if (!list.length) throw new Error("The agent's owner has no email address on file, so the email was not sent.");
+    const to = list.join(", ");
 
     const reports = ctx.getReports?.() || [];
     const report = args.includeReport === false ? null : reports.at(-1) || null;
@@ -158,7 +162,7 @@ const emailOwner = {
     if (live && (await sentRecently(ctx.run?.agentId, hash))) return { sent: false, skipped: "same email already sent in the last 24 hours", to };
 
     const from = await getSenderFor(ctx.run?.ownerId);
-    await sendMail({ cfg, to, from, mail });
+    for (const one of list) await sendMail({ cfg, to: one, from, mail }); // each recipient gets their own copy
     if (live) await recordSent(ctx.run?.agentId, hash).catch(() => {});
     return { sent: true, to, from: from.email, subject: mail.subject, includedReport: Boolean(report) };
   },
