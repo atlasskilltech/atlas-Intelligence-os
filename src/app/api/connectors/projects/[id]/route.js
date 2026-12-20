@@ -2,6 +2,7 @@ import { clearUserManifestCache } from "@/lib/connectors/projects/projectConnect
 import { pushSnapshot } from "@/lib/connectors/projects/agentPush";
 import { dropMirror, registerEvents } from "@/lib/connectors/projects/projectEvents";
 import { deleteProject, getProject, publicProject, updateProject } from "@/lib/connectors/projects/projectRepo";
+import { pushBlocklistTo } from "@/lib/emailLog/emailBlocklist";
 import { getActor } from "@/lib/context";
 import { fail, ok, readJsonBody } from "@/lib/http/respond";
 
@@ -26,6 +27,7 @@ export async function PUT(request, { params }) {
     // A new key: register the event callback with it.
     if (body.key && p.manifest?.events) await registerEvents(id).catch(() => null);
     if (body.key && p.manifest?.intosAgents) await pushSnapshot(id).catch(() => null);
+    if ((body.key || body.enabled === true) && p.manifest?.emailBlocklist) await pushBlocklistTo(id);
     return ok({ project: publicProject(body.key && (p.manifest?.events || p.manifest?.intosAgents) ? await getProject(id) : p) });
   } catch (err) {
     return fail(err);

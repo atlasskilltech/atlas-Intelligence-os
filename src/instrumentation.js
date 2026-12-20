@@ -11,4 +11,7 @@ export async function register() {
   startScheduler();
   const { startSuperMemory } = await import("./lib/memory/superMemory.js");
   startSuperMemory();
+  // Email block list: the owner's one-time seed, pushed to the portals (background).
+  const { startEmailBlocklist } = await import("./lib/emailLog/emailBlocklist.js");
+  startEmailBlocklist();
 }

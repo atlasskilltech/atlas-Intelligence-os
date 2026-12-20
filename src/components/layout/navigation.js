@@ -4,6 +4,7 @@ export const PRIMARY_NAV = [
   { href: "/voice", label: SUPER_AGENT.name, icon: "mic" },
   { href: "/network", label: "Agent Network", icon: "network" },
   { href: "/connectors", label: "Plugins", icon: "plug" },
+  { href: "/email-log", label: "Email Log", icon: "mail", adminOnly: true },
 ];
 
 // Settings, Email sender, Usage and Account are tabs of the Settings popup (account menu).
