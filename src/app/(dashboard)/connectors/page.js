@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import ConnectorsTabs from "@/components/connectors/ConnectorsTabs";
+import EmailLog from "@/components/emailLog/EmailLog";
 import PortalBrains from "@/components/connectors/PortalBrains";
 import ProjectsSection from "@/components/connectors/ProjectsSection";
 import SuperMemorySection from "@/components/connectors/SuperMemorySection";
@@ -10,6 +11,8 @@ import { getEncryptionKey } from "@/lib/config/env";
 import { connectorOverview } from "@/lib/connectors";
 import { listProjects, publicProject } from "@/lib/connectors/projects/projectRepo";
 import { getPageActor } from "@/lib/context";
+import { blocklistStatus } from "@/lib/emailLog/emailBlocklist";
+import { queryEmails } from "@/lib/emailLog/emailLogStore";
 import { PORTAL_AGENTS, SUPER_AGENT } from "@/lib/portals/portalAgents";
 
 export const metadata = { title: "Plugins" };
@@ -73,7 +76,13 @@ function SetupGuide({ isAdmin }) {
 export default async function ConnectorsPage() {
   await connection();
   const [overview, projects] = await Promise.all([connectorOverview(), listProjects()]);
-  const isAdmin = (await getPageActor()).role === "admin";
+  const actor = await getPageActor();
+  const isAdmin = actor.role === "admin";
+  // Email Log + block list (admins only): every email the portals sent, and the
+  // addresses no portal may email. It lives here as a tab, not a page of its own.
+  const [emailLog, emailBlocklist] = isAdmin
+    ? await Promise.all([queryEmails({}, { limit: 100 }).catch(() => null), blocklistStatus(actor).catch(() => null)])
+    : [null, null];
   const email = overview.find((c) => c.id === "email");
 
   const tabs = [
@@ -112,6 +121,22 @@ export default async function ConnectorsPage() {
       icon: <AgentAvatar src={SUPER_AGENT.avatar} name={SUPER_AGENT.name} size={18} />,
       hint: `What ${SUPER_AGENT.name} has learned from each connected portal's agent. Rebuild after connecting a plugin; set “runs as” for portals that need an admin's email.`,
       content: <SuperMemorySection />,
+    },
+    isAdmin && {
+      id: "email-log",
+      label: "Email Log",
+      icon: <Icon name="mail" className="size-4" />,
+      hint: "Every email the connected portals sent, kept for 90 days (no message bodies). Block an address to stop every email to it from every portal — agent, system and external mail.",
+      content:
+        emailLog && emailBlocklist ? (
+          <EmailLog
+            initialLog={{ rows: emailLog.rows, total: emailLog.total, from: emailLog.from, to: emailLog.to }}
+            initialBlocklist={emailBlocklist}
+            portals={projects.map((p) => ({ id: p.id, name: p.name }))}
+          />
+        ) : (
+          <p className="text-sm text-slate-500">The email log could not be read just now. Reload the page to try again.</p>
+        ),
     },
     isAdmin && {
       id: "brains",
