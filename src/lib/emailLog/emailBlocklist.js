@@ -2,7 +2,7 @@ import "server-only";
 import { readJson, updateJson } from "../storage/jsonFile.js";
 import { parseBody } from "../connectors/http/parseBody.js";
 import { safeFetch } from "../connectors/http/safeFetch.js";
-import { USER_AGENT, getProject, listProjects, projectKey } from "../connectors/projects/projectRepo.js";
+import { USER_AGENT, getProject, listProjects, projectKey, refreshManifest } from "../connectors/projects/projectRepo.js";
 import { bareAddress } from "./emailLogStore.js";
 
 /**
@@ -86,9 +86,50 @@ export async function readBlocklist({ push = true } = {}) {
   return { ...EMPTY, ...(data || {}) };
 }
 
-/** { version, blocked, portals: [{ id, name, supported, connected, push }] } for the page. */
-export async function blocklistStatus(actor) {
+
+/*
+ * A portal's manifest is saved when the plugin is connected (or synced). A portal
+ * connected BEFORE it started offering the block list keeps a manifest without
+ * `emailBlocklist`, and would read "not supported" for ever. So the hub re-reads
+ * the manifest of every connected portal that does not take the list yet: when the
+ * page opens, on "Check again / Push now", and every 30 minutes. A re-read is
+ * throttled per portal (CHECK_EVERY_MS) unless forced, and its outcome is kept in
+ * memory so the page can say WHY a portal does not take the list.
+ */
+const CHECK_EVERY_MS = 10 * 60_000;
+const PAGE_WAIT_MS = 5_000;
+const checks = new Map(); // projectId -> { at, outcome: "old" | "unreachable" | "ok" }
+
+/** Re-reads manifests of connected portals lacking the block list. Returns ids that now take it. Never throws. */
+export async function refreshStaleManifests({ force = false } = {}) {
+  try {
+    const t = Date.now();
+    const stale = (await listProjects()).filter(
+      (p) => p.enabled && !p.manifest?.emailBlocklist?.push && (force || !checks.has(p.id) || t - checks.get(p.id).at > CHECK_EVERY_MS),
+    );
+    const results = await Promise.all(
+      stale.map(async (p) => {
+        checks.set(p.id, { at: t, outcome: checks.get(p.id)?.outcome || "old" });
+        const fresh = await refreshManifest(p.id).catch(() => null);
+        const outcome = !fresh ? "unreachable" : fresh.manifest?.emailBlocklist?.push ? "ok" : "old";
+        checks.set(p.id, { at: Date.now(), outcome });
+        return outcome === "ok" ? p.id : null;
+      }),
+    );
+    const now_ = results.filter(Boolean);
+    if (now_.length) await pushBlocklist({ projectIds: now_ });
+    return now_;
+  } catch (err) {
+    console.error("[email-blocklist] manifest re-check failed:", str(err?.message, 200));
+    return [];
+  }
+}
+
+/** { version, blocked, portals: [{ id, name, supported, connected, push, check }] } for the page. */
+export async function blocklistStatus(actor, { recheck = true, force = false } = {}) {
   requireAdmin(actor);
+  // Pick up portals updated since they were connected; never hold the page longer than PAGE_WAIT_MS.
+  if (recheck) await Promise.race([refreshStaleManifests({ force }), new Promise((r) => setTimeout(r, force ? 20_000 : PAGE_WAIT_MS))]);
   const data = await readBlocklist();
   let projects = [];
   try {
@@ -102,6 +143,7 @@ export async function blocklistStatus(actor) {
     supported: !!p.manifest?.emailBlocklist?.push,
     connected: !!(p.enabled && p.status === "connected"),
     push: data.pushes?.[p.id] || null,
+    check: checks.get(p.id) ? { at: new Date(checks.get(p.id).at).toISOString(), outcome: checks.get(p.id).outcome } : null,
   }));
   const blocked = [...data.blocked].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.email.localeCompare(b.email)));
   return { version: data.version, blocked, portals };
@@ -230,9 +272,15 @@ export function schedulePush() {
 }
 
 /** Server start: run the one-time seed (pushing it when it ran). Never throws. */
+let timer = null;
 export async function startEmailBlocklist() {
+  if (!timer) {
+    timer = setInterval(() => refreshStaleManifests(), 30 * 60_000);
+    timer.unref?.();
+  }
   try {
     if (await ensureSeeded()) await pushBlocklist();
+    await refreshStaleManifests({ force: true });
   } catch (err) {
     console.error("[email-blocklist] start failed:", str(err?.message, 200));
   }
