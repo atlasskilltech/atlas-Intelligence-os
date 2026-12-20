@@ -171,19 +171,15 @@ export default function EmailLog({ initialLog, initialBlocklist, portals }) {
 
   return (
     <div className="w-full min-w-0 space-y-6">
-      <PageHeader
-        title="Email Log"
-        description="Every email the connected ATLAS portals sent, kept for 90 days (no message bodies). Block an address to stop every email to it from every portal — agent, system and external mail."
-        actions={
-          <a
-            href={`/api/email-log/export?${qs(applied)}`}
-            download
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-surface px-4 text-sm font-medium text-ink ring-1 ring-inset ring-slate-200 transition-colors hover:bg-slate-50"
-          >
-            <Icon name="code" className="size-4" /> Export CSV
-          </a>
-        }
-      />
+      <div className="flex justify-end">
+        <a
+          href={`/api/email-log/export?${qs(applied)}`}
+          download
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-surface px-4 text-sm font-medium text-ink ring-1 ring-inset ring-slate-200 transition-colors hover:bg-slate-50"
+        >
+          <Icon name="code" className="size-4" /> Export CSV
+        </a>
+      </div>
 
       {message && (
         <div className="relative">

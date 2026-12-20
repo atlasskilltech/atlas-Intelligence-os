@@ -1,6 +1,6 @@
 # Email Log & Block List (contract v1, IntelligenceOS side)
 
-**Page:** `/email-log` (admins only, in the sidebar as "Email Log").
+**Page:** Plugins → **Email Log** tab (`/connectors#email-log`, admins only), next to the super memory tab. The old `/email-log` address redirects there.
 
 ## Ingest — `email.sent`
 Portals send `email.sent` over their EXISTING signed event channel

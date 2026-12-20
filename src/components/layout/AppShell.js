@@ -47,7 +47,7 @@ function Shell({ aiConfigured = false, recentAgents = [], user = null, children 
   const pathname = usePathname();
   const isHome = pathname === "/" || pathname.startsWith("/chat/");
   // Pages that use the whole width of the screen instead of a centred column.
-  const isWide = pathname === "/network" || pathname === "/connectors" || pathname === "/email-log";
+  const isWide = pathname === "/network" || pathname === "/connectors";
 
   // Remember the desktop collapse choice (per browser only; safe if storage is blocked).
   useEffect(() => {
