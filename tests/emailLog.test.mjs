@@ -26,6 +26,7 @@ const member = { id: "u2", name: "Staff", email: "staff@atlasuniversity.edu.in",
 // ---- Fake portals ---------------------------------------------------------------
 const seen = { connect: [], pushes: [] };
 let refuse = false;
+const upgrades = new Set(); // portals "deployed" with the block list after they were connected
 function portal(name, { blocklist = true } = {}) {
   return http.createServer((req, res) => {
     let raw = "";
@@ -42,7 +43,7 @@ function portal(name, { blocklist = true } = {}) {
           spec: "atlas-agent-api/1",
           project: { name },
           events: { register: "/connect" },
-          ...(blocklist ? { emailBlocklist: { push: "/email-blocklist" }, emailLog: { event: "email.sent" } } : {}),
+          ...(blocklist || upgrades.has(name) ? { emailBlocklist: { push: "/email-blocklist" }, emailLog: { event: "email.sent" } } : {}),
           actions: [{ id: "list_agents", name: "List agents", method: "GET", path: "/agents", risk: "read", params: [] }],
         });
       }
@@ -268,4 +269,25 @@ test("push status: a failing portal is recorded per portal; Push now repairs it;
   assert.equal(s.portals.find((p) => p.id === projLearnx.id).push.ok, true);
   assert.equal(await bl.pushBlocklistTo(projOld.id), null, "a portal without emailBlocklist is skipped");
   await assert.rejects(bl.blocklistStatus(member), (e) => e.status === 403);
+});
+
+test("a portal updated after it was connected is re-checked, picked up and pushed (no reconnect)", async () => {
+  let s = await bl.blocklistStatus(admin, { force: true });
+  let o = s.portals.find((p) => p.id === projOld.id);
+  assert.equal(o.supported, false);
+  assert.equal(o.check.outcome, "old", "the page says the live portal is still the old version");
+
+  upgrades.add("ATLAS Old Portal"); // the portal gets deployed with the block list
+  seen.pushes.length = 0;
+  s = await bl.blocklistStatus(admin); // throttled: not re-read within 10 minutes
+  assert.equal(s.portals.find((p) => p.id === projOld.id).supported, false);
+
+  const now = await bl.refreshStaleManifests({ force: true }); // "Check portals & push" / the 30-minute timer
+  assert.deepEqual(now, [projOld.id]);
+  assert.deepEqual(seen.pushes.map((p) => p.name), ["ATLAS Old Portal"], "pushed to it alone, straight away");
+  s = await bl.blocklistStatus(admin);
+  o = s.portals.find((p) => p.id === projOld.id);
+  assert.equal(o.supported, true);
+  assert.equal(o.push.ok, true);
+  assert.deepEqual(await bl.refreshStaleManifests({ force: true }), [], "a portal that takes the list is not re-read");
 });

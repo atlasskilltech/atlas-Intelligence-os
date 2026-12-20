@@ -326,7 +326,7 @@ export default function EmailLog({ initialLog, initialBlocklist, portals }) {
           description="No portal sends any email to these addresses. The list is pushed to every connected portal that supports it on each change and on (re)connect."
           action={
             <Button variant="secondary" size="sm" onClick={pushNow} disabled={busy}>
-              {busy ? <Spinner className="size-3.5" /> : <Icon name="refresh" className="size-3.5" />} Push block list now
+              {busy ? <Spinner className="size-3.5" /> : <Icon name="refresh" className="size-3.5" />} Check portals & push
             </Button>
           }
         />
@@ -389,7 +389,7 @@ export default function EmailLog({ initialLog, initialBlocklist, portals }) {
 
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Portals · {okN} of {takers} in sync
+              Portals · {takers ? `${okN} of ${takers} in sync` : "none take the block list yet"}
             </h3>
             {blocklist.portals.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">No portal is connected yet.</p>
@@ -400,7 +400,7 @@ export default function EmailLog({ initialLog, initialBlocklist, portals }) {
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-medium text-ink">{p.name}</span>
                       {!p.supported ? (
-                        <Badge>Not supported</Badge>
+                        <Badge tone="warning">{p.check?.outcome === "unreachable" ? "Could not check" : "Update needed"}</Badge>
                       ) : !p.connected ? (
                         <Badge tone="warning">Not connected</Badge>
                       ) : !p.push ? (
@@ -415,7 +415,9 @@ export default function EmailLog({ initialLog, initialBlocklist, portals }) {
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500">
                       {!p.supported
-                        ? "This portal does not take the block list yet."
+                        ? p.check?.outcome === "unreachable"
+                          ? `The hub could not reach this portal to check (last tried ${when(p.check.at)}). It retries every 30 minutes.`
+                          : `The live version of this portal does not offer the block list yet — deploy its latest code. The hub re-checks every 30 minutes and pushes as soon as it does${p.check ? ` (last checked ${when(p.check.at)})` : ""}.`
                         : p.push
                           ? `${p.push.ok ? `${p.push.count ?? 0} address${p.push.count === 1 ? "" : "es"} · ` : ""}last push ${when(p.push.at)}`
                           : "Waiting for the first push."}
