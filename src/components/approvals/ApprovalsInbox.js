@@ -8,6 +8,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Alert, EmptyState, Spinner } from "@/components/ui/States";
+import AutonomyPanel from "./AutonomyPanel";
 
 export async function api(path, options) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
@@ -254,9 +255,9 @@ function PortalSettings({ portals, onSaved }) {
 }
 
 /** IntelligenceOS → Approvals: everything any agent is waiting on a person for. */
-export default function ApprovalsInbox({ initial, isAdmin, focusKey = "" }) {
+export default function ApprovalsInbox({ initial, isAdmin, focusKey = "", initialTab = "waiting" }) {
   const [data, setData] = useState(initial);
-  const [tab, setTab] = useState("waiting");
+  const [tab, setTab] = useState(initialTab);
   const [portal, setPortal] = useState("");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(() => new Set());
@@ -334,7 +335,7 @@ export default function ApprovalsInbox({ initial, isAdmin, focusKey = "" }) {
   const tabs = [
     ["waiting", `Waiting (${data.items.length})`],
     ["decided", "Decided"],
-    ...(isAdmin ? [["settings", "Approvers"]] : []),
+    ...(isAdmin ? [["settings", "Approvers"], ["autonomy", "Autonomy"]] : []),
   ];
 
   return (
@@ -443,6 +444,15 @@ export default function ApprovalsInbox({ initial, isAdmin, focusKey = "" }) {
           <CardHeader title="Approvers per portal" description="Who is emailed when a portal's agent prepares a change. The email links straight to the item here." />
           <CardBody>
             <PortalSettings portals={data.portals} onSaved={reload} />
+          </CardBody>
+        </Card>
+      )}
+
+      {tab === "autonomy" && isAdmin && (
+        <Card>
+          <CardHeader title="Autonomy per portal" description="How much each portal's agent may do without asking. The portal still checks every change against its own permissions." />
+          <CardBody>
+            <AutonomyPanel portals={data.portals} onSaved={reload} />
           </CardBody>
         </Card>
       )}

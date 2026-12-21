@@ -208,7 +208,7 @@ export async function expireStaleApprovals({ now = Date.now(), list = listRuns, 
  * BACKGROUND_PULL_MS) and seed the standing NEXUS agents once.
  * Each part is independent and never throws. deps are injectable for tests.
  */
-export async function housekeeping({ now = Date.now(), expire = expireStaleApprovals, pull = backgroundPull, seed = seedNetworkAgents } = {}) {
+export async function housekeeping({ now = Date.now(), expire = expireStaleApprovals, pull = backgroundPull, seed = seedNetworkAgents, digest = autonomyDigest } = {}) {
   const g = globalThis;
   const out = {};
   try {
@@ -221,6 +221,11 @@ export async function housekeeping({ now = Date.now(), expire = expireStaleAppro
   } catch (err) {
     out.pullError = err?.message || "failed";
   }
+  try {
+    out.digest = await digest({ now });
+  } catch (err) {
+    out.digestError = err?.message || "failed";
+  }
   if (!g.__atlasNetworkSeeded) {
     try {
       out.seed = await seed();
@@ -231,6 +236,12 @@ export async function housekeeping({ now = Date.now(), expire = expireStaleAppro
     }
   }
   return out;
+}
+
+/** The autonomy policy's daily summary email (Approvals → Autonomy), once per portal per IST day. */
+async function autonomyDigest({ now }) {
+  const { sendDigests } = await import("../approvals/autonomy.js");
+  return sendDigests({ now });
 }
 
 // ---------------------------------------------------------------------------

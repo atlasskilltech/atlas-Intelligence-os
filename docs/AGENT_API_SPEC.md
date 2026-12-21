@@ -237,6 +237,19 @@ Classify honestly: IntelligenceOS's autonomy policy (Phase 2) never lets anythin
 `audience` is `external`, whose `category` is `message`, `payment`, `stage`, `delete`, `bulk` or
 `config`, that is not `reversible`, or whose `count` is over its limit — so a wrong label is a safety bug.
 
+### Autonomy (IntelligenceOS side, per portal)
+
+An administrator sets each portal's level in **Approvals → Autonomy**: **Observe** (proposals the agent
+prepared on its own are rejected automatically, with a note), **Propose** (default: all wait for a
+person) or **Act within limits** (the categories `note`, `task`, `reminder`, `assign`, `update` that the
+admin ticks are approved automatically when `agentOriginated` is true, `audience` is `internal`,
+`reversible` is true and `count` is given and ≤ the limit, up to a daily cap). Anything a person asked for
+(`agentOriginated: false`), an `other`/`message`/`payment`/`stage`/`delete`/`bulk`/`config` change, or a
+missing `count` always waits. Automatic decisions call the same `approve_action` / `reject_action`
+**as the administrator who switched autonomy on** (in `X-IntelligenceOS-User`), so the portal's own
+permission checks still apply; a 403 leaves the item waiting for a person. A pause switch stops it at once,
+and approvers get an evening summary of what was decided automatically.
+
 ## 3. `GET /manifest`
 
 ```json

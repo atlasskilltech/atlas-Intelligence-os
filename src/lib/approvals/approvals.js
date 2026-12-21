@@ -8,7 +8,7 @@ import { decideApproval } from "../engine/runner.js";
 import { portalAgentFor } from "../portals/portalAgents.js";
 import { listRuns } from "../runs/runRepo.js";
 import { readJson, updateJson } from "../storage/jsonFile.js";
-import { applyPolicy } from "./autonomy.js";
+import { applyPolicy, cleanPolicy, effectivePolicy, istDay, readUsage } from "./autonomy.js";
 import { allProposals, getProposal, isFinal, reconcilePending, recordDecision } from "./approvalStore.js";
 
 /**
@@ -66,7 +66,7 @@ export async function savePortalSettings(actor, projectId, patch) {
     const portals = { ...(d?.portals || {}) };
     const cur = { ...(portals[projectId] || {}) };
     if ("notify" in patch) cur.notify = cleanEmails(patch.notify);
-    if ("policy" in patch) cur.policy = patch.policy;
+    if ("policy" in patch) cur.policy = cleanPolicy(patch.policy, actor);
     cur.updatedAt = new Date().toISOString();
     cur.updatedBy = { name: actor.name || "", email: lower(actor.email) };
     portals[projectId] = cur;
@@ -121,7 +121,8 @@ export function canSeeProposal(actor, item, settings) {
  * `items` = waiting (portal proposals + paused runs), newest first; `decided` = recent outcomes.
  */
 export async function listInbox(actor, { decidedLimit = 100 } = {}) {
-  const [projects, settings, proposals, runs] = await Promise.all([listProjects(), getApprovalSettings(), allProposals(), listRuns(actor, { status: "waiting_approval", limit: 200 })]);
+  const [projects, settings, proposals, runs, usage] = await Promise.all([listProjects(), getApprovalSettings(), allProposals(), listRuns(actor, { status: "waiting_approval", limit: 200 }), readUsage()]);
+  const today = usage.days[istDay()] || {};
   const names = Object.fromEntries(projects.map((p) => [p.id, p]));
   const visible = proposals.filter((x) => canSeeProposal(actor, x, settings));
   const persona = (x) => x.agentName || portalAgentFor(names[x.projectId])?.persona || "";
@@ -139,7 +140,8 @@ export async function listInbox(actor, { decidedLimit = 100 } = {}) {
     supported: has(p, "list_pending_actions") && has(p, "approve_action") && has(p, "reject_action"),
     waiting: pending.filter((x) => x.projectId === p.id).length,
     notify: actor?.role === "admin" ? settings.portals?.[p.id]?.notify || [] : undefined,
-    policy: settings.portals?.[p.id]?.policy || null,
+    policy: effectivePolicy(settings.portals?.[p.id]?.policy),
+    today: { approved: today[p.id]?.approved || 0, rejected: today[p.id]?.rejected || 0 },
   }));
   return { items, decided, portals, at: new Date().toISOString() };
 }
