@@ -170,6 +170,73 @@ The other direction: a project can list the IntelligenceOS agents that use it. T
   (key, agent id), and shows them read-only to its administrators ("IntelligenceOS agents").
   Pushes are best effort; the last outcome is shown on the IntelligenceOS project page.
 
+## 2d. Approvals: the agent's proposed changes, decided in IntelligenceOS (required for portal agents)
+
+A portal agent never changes data on its own: it **proposes** (CRM `AgentAction`, the other portals'
+equivalents) and a person confirms. 2d lets that person decide from **IntelligenceOS → Approvals**, one
+inbox for every portal, instead of opening each portal. The portal keeps every rule it has today: it
+runs an approved change through its own confirm path, AS the named person, with all its permissions,
+scopes, daily limits and owner/approver rules.
+
+### Manifest actions (listed when the key has the portal's "manage agents" scope)
+
+| id | method · path | risk | answers |
+|---|---|---|---|
+| `list_pending_actions` | `GET /actions/pending` (query `limit`, default 200) | read | `{ "actions": [Proposal] }` — what is still waiting that **the named user may decide** |
+| `approve_action` | `POST /actions/{actionId}/approve`, body `{ "note"?: string }` | write | `{ "action": Proposal, "result"?: { "status", "summary", "error"? } }` after running it |
+| `reject_action` | `POST /actions/{actionId}/reject`, body `{ "note"?: string }` | write | `{ "action": Proposal }` |
+
+- All three need `X-IntelligenceOS-User` (§2a). Approve/reject act **as that person**: 403 with a plain
+  reason when they may not decide it (not the owner/approver, outside their scope, over a limit).
+- **409** when the action is no longer waiting (already decided, cancelled or expired).
+- Approve runs it synchronously when it is quick, otherwise answers `status: "running"` and reports the
+  outcome with `action.decided`.
+- Store `note` with the decision. On reject, the note is what the agent learns from (Phase 3).
+- IntelligenceOS treats these three ids as **human-only**: they are never offered to the planner, NEXUS
+  chat or any agent run, so no agent can approve its own proposal.
+
+### Events (the signed §2b emitter)
+
+- `action.proposed` — `data: { "action": Proposal }` (or `"actions": [Proposal]`, at most 200) when the
+  agent prepares a change that waits for a person, from **any** source (chat, mission, watcher, advisor,
+  IntelligenceOS).
+- `action.decided` — `data: { "action": Proposal }` whenever its status leaves `proposed`, whoever
+  decided it and wherever (in the portal, from IntelligenceOS, expiry).
+
+### Proposal object
+
+```json
+{
+  "id": "act_65a1…",              // ^[A-Za-z0-9_\-:.]{1,120}$, stable
+  "kind": "reassign_leads",         // the portal's own action name
+  "title": "Reassign 12 untouched leads to Neha",
+  "summary": "12 leads have had no contact for 24 h …",
+  "status": "proposed",             // proposed | running | done | partial | failed | cancelled | expired
+  "category": "assign",             // note | task | reminder | assign | update | stage | message | payment | delete | bulk | config | other
+  "audience": "internal",           // internal = only staff are affected/messaged; external = students, parents, vendors, anyone outside
+  "count": 12,                      // records changed or people messaged
+  "reversible": true,               // can a person undo it in the portal?
+  "agentOriginated": true,          // the agent prepared it itself (mission / watcher / advisor / IntelligenceOS), not a person's chat request
+  "origin": "mission",              // chat | mission | watcher | advisor | intelligenceos | …
+  "agentName": "AILA",
+  "requestedBy": { "name": "Komal M", "email": "komal@…" },   // whose request / whose mission
+  "createdAt": "…", "expiresAt": "…",
+  "evidence": "142 leads not opened for 24 h (brain, 21 Dec 02:00)",   // why — the count it came from
+  "preview": {
+    "lines": ["Leads: Kanishka, Kavya Kapoor, … +9"],
+    "changes": [{ "record": "Lead Kanishka", "field": "Owner", "from": "Priya", "to": "Neha" }]
+  },
+  "url": "https://…/crm-agent?panel=activity&action=act_65a1…",   // the same item in the portal
+  "dedupeKey": "reassign_untouched:2026-12-21",                    // same key = the same idea proposed again
+  "decidedBy": { "name", "email" }, "decidedAt": "…",
+  "result": { "status": "done", "summary": "12 leads reassigned", "error": "" }
+}
+```
+
+Classify honestly: IntelligenceOS's autonomy policy (Phase 2) never lets anything run by itself whose
+`audience` is `external`, whose `category` is `message`, `payment`, `stage`, `delete`, `bulk` or
+`config`, that is not `reversible`, or whose `count` is over its limit — so a wrong label is a safety bug.
+
 ## 3. `GET /manifest`
 
 ```json

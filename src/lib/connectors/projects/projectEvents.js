@@ -10,6 +10,7 @@ import { callAction } from "./projectConnector.js";
 import { ProjectError, USER_AGENT, getProject, patchProject, projectKey } from "./projectRepo.js";
 import { RoleRequired, isAdminRole } from "../../security/roleAccess.js";
 import { appendEmails } from "../../emailLog/emailLogStore.js";
+import { upsertProposals } from "../../approvals/approvalStore.js";
 
 /**
  * Two-way projects (ATLAS CRM, ATLAS Career Services …).
@@ -321,7 +322,9 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
       break;
     }
     case "email.sent":
-      break; // the rows go to the Email Log store (receiveEvent), not the mirror
+    case "action.proposed":
+    case "action.decided":
+      break; // emails go to the Email Log store, proposals to the Approvals inbox (receiveEvent), not the mirror
     case "policy.updated":
       if (data.policy && typeof data.policy === "object") m.policy = data.policy;
       break;
@@ -335,7 +338,7 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
     trackAgents(m, prevAgents, { event, at: isoOrNull(payload.occurredAt) || now(), origin: str(payload.origin, 20), agent, run: data.run });
   }
   // Activity has its own ring; keeping it out of the change log stops it pushing agent changes out.
-  if (event !== "agent.activity" && event !== "email.sent") m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
+  if (event !== "agent.activity" && event !== "email.sent" && !event.startsWith("action.")) m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
   m.log = m.log.slice(0, MAX_LOG);
   if (payload.id) m.deliveries = [str(payload.id, 80), ...m.deliveries].slice(0, MAX_DELIVERIES);
   m.lastEventAt = now();
@@ -396,9 +399,22 @@ export async function receiveEvent(projectId, raw, headers, { nowMs = Date.now()
     // The portal is the project this callback belongs to, never a body field.
     let emails = null;
     if (payload.event === "email.sent") emails = await appendEmails(projectId, p.name, payload.data?.emails, { nowMs });
+    // Approvals inbox (§2d): same rule — stored before the delivery is marked seen.
+    let proposals = null;
+    if (payload.event === "action.proposed" || payload.event === "action.decided") {
+      const list = Array.isArray(payload.data?.actions) ? payload.data.actions.slice(0, 200) : payload.data?.action ? [payload.data.action] : [];
+      proposals = await upsertProposals(projectId, p.name, list, { receivedAt: new Date(nowMs).toISOString() });
+    }
     all[projectId] = applyEvent(cur, payload, { baseUrl: p.baseUrl });
-    return { value: { projects: all }, result: { accepted: true, event: payload.event, ...(emails ? { stored: emails.stored } : {}) } };
+    return { value: { projects: all }, result: { accepted: true, event: payload.event, ...(emails ? { stored: emails.stored } : {}), ...(proposals ? { stored: proposals.length, _proposals: proposals } : {}) } };
   });
+  // New proposals: notify the inbox's approvers and apply the autonomy policy, detached
+  // (the portal never waits on us). Imported lazily: approvals.js calls back into portals.
+  const fresh = result._proposals;
+  delete result._proposals;
+  if (fresh?.length && payload.event === "action.proposed") {
+    import("../../approvals/approvals.js").then((m) => m.onProposed(projectId, fresh)).catch((err) => console.error("[approvals] after proposal:", err?.message));
+  }
   if (!result.duplicate) {
     await patchProject(projectId, { events: { ...(p.events || {}), lastEventAt: now(), lastEvent: str(payload.event, 60) } }).catch(() => {});
   }
