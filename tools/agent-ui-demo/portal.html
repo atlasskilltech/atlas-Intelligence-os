@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent page inside a portal layout (atlas-agent-ui demo)</title>
+  <link rel="stylesheet" href="/agent-ui/atlas-agent-ui.css">
+  <style>body { margin: 0; font-family: system-ui; } .topbar { height: 64px; background: #1f2937; } h1 { margin: 24px; color: #16a34a; } .wrap { padding: 0 24px; }</style>
+</head>
+<body>
+  <!-- A portal with its own top bar and page title above the agent, and no height on the container
+       (like KAIRO's): the kit sizes itself so the composer stays on screen. -->
+  <div class="topbar"></div>
+  <h1>AILA — your lead assistant</h1>
+  <div class="wrap"><div id="agent"></div></div>
+  <script src="/agent-ui/atlas-agent-ui.js"></script>
+  <script>AtlasAgentUI.mount(document.getElementById("agent"), { base: "/ui", csrf: "demo-token" });</script>
+</body>
+</html>
