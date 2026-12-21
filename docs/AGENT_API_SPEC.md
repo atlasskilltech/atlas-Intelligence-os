@@ -250,6 +250,24 @@ missing `count` always waits. Automatic decisions call the same `approve_action`
 permission checks still apply; a 403 leaves the item waiting for a person. A pause switch stops it at once,
 and approvers get an evening summary of what was decided automatically.
 
+### Learning (IntelligenceOS side)
+
+- **Don't ask twice.** When an `agentOriginated` proposal arrives with the same `dedupeKey` as one a person
+  rejected in the last 14 days, IntelligenceOS rejects it again **as that person**, with a note quoting
+  their earlier reason (`via: "learned"`). A proposal a person asked for is never suppressed. Portals should
+  also skip these themselves and keep the rejection note where their agent learns from it — this is the
+  hub's safety net. So `dedupeKey` must be stable for "the same fix on the same record(s)".
+- **Earn trust.** Approvals → Autonomy shows, per portal and `kind`, how people decided, and after 10
+  approvals in a row of an internal, reversible, agent-prepared kind suggests allowing it automatically.
+  An administrator decides; nothing is promoted on its own.
+
+### Goal missions (portal side)
+
+A portal agent's standing missions and watchers (untouched leads, overdue tasks, missing data…) turn what
+they find into **proposals** — never direct writes — so each fix lands in the Approvals inbox with its
+`evidence` (what was found) and `preview` (what would change). One proposal per fix per record set, with a
+stable `dedupeKey`, so the next run neither duplicates a waiting one nor repeats a rejected one.
+
 ## 3. `GET /manifest`
 
 ```json

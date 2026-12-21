@@ -84,7 +84,9 @@ export default function AgentNetwork({ initial }) {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge tone="brand">{net?.counts?.connected ?? 0} of {agents.length} connected</Badge>
           <Badge tone="success">{net?.counts?.working ?? 0} working</Badge>
-          <Badge tone="warning">{net?.counts?.waiting ?? 0} waiting for you</Badge>
+          <Link href="/approvals" title="Open the Approvals inbox">
+            <Badge tone="warning">{net?.counts?.waiting ?? 0} waiting for you</Badge>
+          </Link>
           <span className="inline-flex items-center gap-1.5 text-slate-500" title={error || "Updates every 5 seconds"}>
             <span className={cn("size-2 rounded-full", error ? "bg-red-500" : "bg-emerald-500")} />
             {error ? "Reconnecting…" : "Live"}
@@ -355,13 +357,18 @@ function Drawer({ agent, now, onClose }) {
                     ) : null}
                   </span>
                   {isNexus ? (
-                    <Button href="/runs?status=waiting_approval" size="sm" variant="secondary">Review approvals</Button>
+                    <Button href="/approvals?portal=intos" size="sm" variant="secondary">Review in Approvals</Button>
                   ) : (
-                    (agent.confirmUrl || agent.portalUrl) && (
-                      <Button href={agent.confirmUrl || agent.portalUrl} target="_blank" rel="noopener noreferrer" size="sm" variant="secondary">
-                        Confirm in {agent.portal}
+                    <>
+                      <Button href={`/approvals?portal=${encodeURIComponent(agent.projectId || "")}`} size="sm">
+                        Review in Approvals
                       </Button>
-                    )
+                      {(agent.confirmUrl || agent.portalUrl) && (
+                        <Button href={agent.confirmUrl || agent.portalUrl} target="_blank" rel="noopener noreferrer" size="sm" variant="secondary">
+                          Open {agent.portal}
+                        </Button>
+                      )}
+                    </>
                   )}
                 </div>
               ) : (

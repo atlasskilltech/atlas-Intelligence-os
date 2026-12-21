@@ -21,7 +21,7 @@ export default async function ApprovalsPage({ searchParams }) {
         Changes your agents have prepared. Nothing is changed in any portal until a person approves it (or an autonomy policy an administrator set allows it) — and the portal still checks every change.
       </p>
       <div className="mt-6">
-        <ApprovalsInbox initial={initial} isAdmin={actor.role === "admin"} focusKey={typeof sp?.item === "string" ? sp.item : ""} initialTab={["decided", "settings", "autonomy"].includes(sp?.tab) && (sp.tab === "decided" || actor.role === "admin") ? sp.tab : "waiting"} />
+        <ApprovalsInbox initial={initial} isAdmin={actor.role === "admin"} focusKey={typeof sp?.item === "string" ? sp.item : ""} initialTab={["decided", "settings", "autonomy"].includes(sp?.tab) && (sp.tab === "decided" || actor.role === "admin") ? sp.tab : "waiting"} initialPortal={typeof sp?.portal === "string" ? sp.portal.slice(0, 80) : ""} />
       </div>
     </div>
   );

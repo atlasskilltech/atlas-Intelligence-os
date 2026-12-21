@@ -9,6 +9,7 @@ import { portalAgentFor } from "../portals/portalAgents.js";
 import { listRuns } from "../runs/runRepo.js";
 import { readJson, updateJson } from "../storage/jsonFile.js";
 import { applyPolicy, cleanPolicy, effectivePolicy, istDay, readUsage } from "./autonomy.js";
+import { applyLearning, learningStats } from "./learning.js";
 import { allProposals, getProposal, isFinal, reconcilePending, recordDecision } from "./approvalStore.js";
 
 /**
@@ -123,6 +124,7 @@ export function canSeeProposal(actor, item, settings) {
 export async function listInbox(actor, { decidedLimit = 100 } = {}) {
   const [projects, settings, proposals, runs, usage] = await Promise.all([listProjects(), getApprovalSettings(), allProposals(), listRuns(actor, { status: "waiting_approval", limit: 200 }), readUsage()]);
   const today = usage.days[istDay()] || {};
+  const learned = actor?.role === "admin" ? learningStats(proposals, settings) : {};
   const names = Object.fromEntries(projects.map((p) => [p.id, p]));
   const visible = proposals.filter((x) => canSeeProposal(actor, x, settings));
   const persona = (x) => x.agentName || portalAgentFor(names[x.projectId])?.persona || "";
@@ -142,6 +144,7 @@ export async function listInbox(actor, { decidedLimit = 100 } = {}) {
     notify: actor?.role === "admin" ? settings.portals?.[p.id]?.notify || [] : undefined,
     policy: effectivePolicy(settings.portals?.[p.id]?.policy),
     today: { approved: today[p.id]?.approved || 0, rejected: today[p.id]?.rejected || 0 },
+    learning: actor?.role === "admin" ? learned[p.id] || [] : undefined,
   }));
   return { items, decided, portals, at: new Date().toISOString() };
 }
@@ -166,6 +169,9 @@ export async function refreshInbox(actor) {
   return { ...(await listInbox(actor)), refreshed };
 }
 
+/** Decisions IntelligenceOS takes on its own (Autonomy policy; a change a person already declined). */
+const AUTOMATIC = new Set(["policy", "learned"]);
+
 export class DecisionError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -184,14 +190,14 @@ export async function decide(actor, key, { decision, note = "", via = "inbox" } 
   if (typeof key !== "string" || key.length > 250) throw new DecisionError("Unknown item.", 404);
 
   if (key.startsWith("run:")) {
-    if (via === "policy") throw new DecisionError("The autonomy policy only decides portal proposals.");
+    if (AUTOMATIC.has(via)) throw new DecisionError("Automatic decisions only apply to portal proposals.");
     const run = await decideApproval(actor, key.slice(4), { decision, note });
     return { run };
   }
 
   const item = await getProposal(key);
   if (!item) throw new DecisionError("That item is not in the inbox any more.", 404);
-  if (via !== "policy" && !canSeeProposal(actor, item, await getApprovalSettings())) throw new DecisionError("You can't decide this item.", 403);
+  if (!AUTOMATIC.has(via) && !canSeeProposal(actor, item, await getApprovalSettings())) throw new DecisionError("You can't decide this item.", 403);
   if (isFinal(item.status) || item.status === "running") throw new DecisionError(`This was already ${item.status === "running" ? "approved and is running" : item.status}.`, 409);
   if (!actor?.email) throw new DecisionError("Deciding needs a named person with an email address, because the portal acts as that person.", 403);
 
@@ -272,12 +278,21 @@ export async function notifyApprovers(projectId, rows, settings) {
   return { sent };
 }
 
-/** Hook: new proposals from a portal. Phase 2 (autonomy) runs first; whatever still waits is emailed. */
+/**
+ * Hook: new proposals from a portal. Repeats of a change a person already
+ * declined are declined again (learning), then the autonomy policy runs;
+ * whatever still waits is emailed.
+ */
 export async function onProposed(projectId, rows) {
   const settings = await getApprovalSettings();
   let waiting = rows;
   try {
-    waiting = await applyPolicy(projectId, rows, settings);
+    waiting = await applyLearning(projectId, waiting);
+  } catch (err) {
+    console.error("[approvals] learning:", err?.message);
+  }
+  try {
+    waiting = await applyPolicy(projectId, waiting, settings);
   } catch (err) {
     console.error("[approvals] autonomy:", err?.message); // never lose the email because of the policy
   }

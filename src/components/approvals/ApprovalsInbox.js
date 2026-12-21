@@ -50,7 +50,7 @@ const STATUS = {
   cancelled: { label: "Rejected / cancelled", tone: "neutral" },
   expired: { label: "Expired", tone: "neutral" },
 };
-const VIA = { inbox: "in IntelligenceOS", email: "from the email link", policy: "automatically (autonomy policy)", portal: "in the portal" };
+const VIA = { inbox: "in IntelligenceOS", email: "from the email link", policy: "automatically (autonomy policy)", learned: "automatically (declined before)", portal: "in the portal" };
 const LIVE_EVERY_MS = 30_000;
 
 function Who({ p }) {
@@ -255,10 +255,10 @@ function PortalSettings({ portals, onSaved }) {
 }
 
 /** IntelligenceOS → Approvals: everything any agent is waiting on a person for. */
-export default function ApprovalsInbox({ initial, isAdmin, focusKey = "", initialTab = "waiting" }) {
+export default function ApprovalsInbox({ initial, isAdmin, focusKey = "", initialTab = "waiting", initialPortal = "" }) {
   const [data, setData] = useState(initial);
   const [tab, setTab] = useState(initialTab);
-  const [portal, setPortal] = useState("");
+  const [portal, setPortal] = useState(initialPortal);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(() => new Set());
   const [ask, setAsk] = useState(null); // { items, decision }

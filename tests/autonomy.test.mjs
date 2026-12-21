@@ -197,3 +197,36 @@ test("the day's summary is claimed once per portal, only in the evening (IST)", 
   const u = await au.readUsage();
   assert.ok(u.digests[`${au.istDay(evening)}:${project.id}`]);
 });
+
+test("learning: a change a person declined is declined again (as them, with their note); a person's request never is", async () => {
+  await ap.savePortalSettings(admin, project.id, { policy: { level: "propose" } });
+  portal.pending = [proposal("r1", { dedupeKey: "reassign:lead42" })];
+  await deliver("action.proposed", { actions: portal.pending });
+  await ap.decide(staff, `${project.id}:r1`, { decision: "reject", note: "Mumbai team owns these" });
+  portal.pending = [proposal("r2", { dedupeKey: "reassign:lead42" }), proposal("r3", { dedupeKey: "reassign:lead42", agentOriginated: false })];
+  await deliver("action.proposed", { actions: portal.pending });
+  assert.ok(await until(async () => (await store.getProposal(`${project.id}:r2`))?.status === "cancelled"));
+  const r2 = await store.getProposal(`${project.id}:r2`);
+  assert.equal(r2.decision.via, "learned");
+  assert.equal(r2.decision.by.email, staff.email);
+  const call = portal.calls.find((c) => c.path === "/actions/r2/reject");
+  assert.equal(call.user, staff.email);
+  assert.match(call.body.note, /Komal declined the same change on .* “Mumbai team owns these”/);
+  assert.equal((await store.getProposal(`${project.id}:r3`)).status, "proposed", "a person asked: never suppressed");
+});
+
+test("learningStats: counts people's decisions per kind and suggests allowing a trusted kind", async () => {
+  const lr = await import("../src/lib/approvals/learning.js");
+  const at = (i) => new Date(Date.now() - i * 60_000).toISOString();
+  const row = (i, decision, extra = {}) => ({ ...item({ key: `p:${i}`, kind: "add_note", category: "note", status: decision === "approve" ? "done" : "cancelled" }), decision: { decision, by: admin, via: "inbox", note: decision === "reject" ? "no" : "", at: at(i) }, ...extra });
+  const rows = [...Array.from({ length: 10 }, (_, i) => row(i, "approve")), row(20, "reject"), { ...row(30, "approve"), decision: { decision: "approve", via: "policy", by: admin, at: at(30) } }];
+  const s = lr.learningStats(rows, { portals: {} }).p[0];
+  assert.equal(s.approved, 10, "policy decisions don't count");
+  assert.equal(s.rejected, 1);
+  assert.equal(s.streak, 10);
+  assert.match(s.suggest, /last 10/);
+  assert.equal(lr.learningStats(rows, { portals: { p: { policy: { level: "act", categories: { note: "auto" } } } } }).p[0].suggest, null, "already allowed");
+  const ext = rows.map((r) => ({ ...r, audience: "external" }));
+  assert.equal(lr.learningStats(ext).p[0].suggest, null, "never suggested for external changes");
+  assert.equal(lr.findRepeat(item({ key: "p:new", dedupeKey: "d" }), [{ ...row(1, "reject"), dedupeKey: "d", decision: { decision: "reject", by: admin, via: "inbox", at: new Date(Date.now() - 15 * 86_400_000).toISOString() } }]), null, "older than 14 days");
+});

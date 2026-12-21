@@ -106,6 +106,35 @@ function PortalPolicy({ p, onSaved }) {
         </div>
       )}
 
+      {p.learning?.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-slate-700">What people decided (last 90 days)</p>
+          <ul className="mt-1.5 divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
+            {p.learning.map((k) => (
+              <li key={k.kind} className="px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink" title={k.title}>
+                    {k.title}
+                  </span>
+                  <span className="whitespace-nowrap text-emerald-700">{k.approved} approved</span>
+                  <span className="whitespace-nowrap text-red-600">{k.rejected} declined</span>
+                </div>
+                {k.notes.length > 0 && <div className="mt-0.5 truncate italic text-slate-500">“{k.notes[0]}”</div>}
+                {k.suggest && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 rounded bg-emerald-50 px-2 py-1 text-emerald-800">
+                    <span className="flex-1">{k.suggest}</span>
+                    <button type="button" className="font-medium underline" onClick={() => setD((x) => ({ ...x, level: "act", categories: { ...x.categories, [k.category]: "auto" } }))}>
+                      Allow {k.category} changes
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-slate-500">When the agent prepares a change a person declined in the last 14 days, it is declined again automatically with that person&apos;s note.</p>
+        </div>
+      )}
+
       {msg && (
         <div className="mt-3">
           <Alert tone={msg.tone}>{msg.text}</Alert>
