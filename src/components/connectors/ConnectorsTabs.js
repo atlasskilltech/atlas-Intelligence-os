@@ -6,7 +6,7 @@ import Icon from "@/components/ui/Icon";
 /**
  * The Plugins page's sections as tabs: one place per job, so each is easy to
  * find and configure. The open tab is kept in the URL hash (#plugins,
- * #super-memory, #email-log, #brains, #setup) so a link can open a section directly.
+ * #super-memory, #automations, #email-log, #brains, #setup) so a link can open a section directly.
  * Other hashes (e.g. #settings/email) are left alone.
  *
  * tabs: [{ id, label, icon?, count?, hint, content }]

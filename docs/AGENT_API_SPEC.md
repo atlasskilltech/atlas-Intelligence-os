@@ -129,6 +129,14 @@ Their manifest adds:
 - **Agent object**: `{ id, kind, name, description, active, status, source: "project", scheduleText,
   owner: { name, email } | null, lastRunAt, lastStatus, nextRunAt, capabilities: { activate, deactivate, run } }`.
   `id` matches `^[A-Za-z0-9_\-:.]{1,80}$`.
+  Optional, shown in Plugins → **Automations** (send them so admins see who made what, and when):
+  `createdAt`, `updatedAt` (ISO time), `createdBy`, `updatedBy` (`{ name, email }` or an email),
+  `trigger` (`"schedule"`, `"event"` …), `url` (opens it in the portal, `https://`), `lastError`,
+  `runCount`, `failCount` (integers), and `details` (up to 20 `label → short text` pairs, e.g.
+  `{ "Audience": "Counsellors", "Threshold": "Score < 50" }`). Without `createdBy`/`createdAt` the tab
+  shows the owner and the time IntelligenceOS first saw the automation (or its `agent.created` event).
+  A `draft` status shows as Draft; an automation removed with `agent.deleted`, or missing from a later
+  `agents.snapshot` / `list_agents`, stays listed as Deleted (last 200 per portal).
 - **Events**: on every change to one of its agents the project POSTs to every registered
   `callbackUrl`: body `{ id: <uuid>, event, platform: <project name>, origin: "project",
   occurredAt: <ISO time>, data }`, headers `Content-Type: application/json`,

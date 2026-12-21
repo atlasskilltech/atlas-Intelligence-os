@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import AgentAvatar from "@/components/agents/AgentAvatar";
+import AutomationsLog from "@/components/automations/AutomationsLog";
 import ConnectorsTabs from "@/components/connectors/ConnectorsTabs";
 import EmailLog from "@/components/emailLog/EmailLog";
 import PortalBrains from "@/components/connectors/PortalBrains";
@@ -9,6 +10,7 @@ import Icon from "@/components/ui/Icon";
 import StorageNotice from "@/components/ui/StorageNotice";
 import { getEncryptionKey } from "@/lib/config/env";
 import { connectorOverview } from "@/lib/connectors";
+import { listAutomations } from "@/lib/connectors/projects/automations";
 import { listProjects, publicProject } from "@/lib/connectors/projects/projectRepo";
 import { getPageActor } from "@/lib/context";
 import { blocklistStatus } from "@/lib/emailLog/emailBlocklist";
@@ -80,9 +82,10 @@ export default async function ConnectorsPage() {
   const isAdmin = actor.role === "admin";
   // Email Log + block list (admins only): every email the portals sent, and the
   // addresses no portal may email. It lives here as a tab, not a page of its own.
-  const [emailLog, emailBlocklist] = isAdmin
-    ? await Promise.all([queryEmails({}, { limit: 100 }).catch(() => null), blocklistStatus(actor).catch(() => null)])
-    : [null, null];
+  // Automations (admins only): every portal's own automations, live to deleted.
+  const [emailLog, emailBlocklist, automations] = isAdmin
+    ? await Promise.all([queryEmails({}, { limit: 100 }).catch(() => null), blocklistStatus(actor).catch(() => null), listAutomations().catch(() => null)])
+    : [null, null, null];
   const email = overview.find((c) => c.id === "email");
 
   const tabs = [
@@ -121,6 +124,18 @@ export default async function ConnectorsPage() {
       icon: <AgentAvatar src={SUPER_AGENT.avatar} name={SUPER_AGENT.name} size={18} />,
       hint: `What ${SUPER_AGENT.name} has learned from each connected portal's agent. Rebuild after connecting a plugin; set “runs as” for portals that need an admin's email.`,
       content: <SuperMemorySection />,
+    },
+    isAdmin && {
+      id: "automations",
+      label: "Automations",
+      icon: <Icon name="bot" className="size-4" />,
+      count: automations ? automations.rows.filter((r) => r.state === "live").length : undefined,
+      hint: "Every automation the connected portals run — live, disabled, draft and deleted — with who created and owns it, when, its schedule and its last run. Click a row for every detail.",
+      content: automations ? (
+        <AutomationsLog initial={automations} />
+      ) : (
+        <p className="text-sm text-slate-500">The automations could not be read just now. Reload the page to try again.</p>
+      ),
     },
     isAdmin && {
       id: "email-log",
