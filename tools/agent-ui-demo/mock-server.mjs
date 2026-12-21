@@ -104,6 +104,7 @@ export function createServer(state = createState()) {
     // static
     if (p === "/") return send(res, 200, await readFile(path.join(here, "index.html"), "utf8"), "text/html; charset=utf-8");
     if (p === "/other.html") return send(res, 200, await readFile(path.join(here, "other.html"), "utf8"), "text/html; charset=utf-8");
+    if (p === "/portal.html") return send(res, 200, await readFile(path.join(here, "portal.html"), "utf8"), "text/html; charset=utf-8");
     if (p === "/agent-ui/atlas-agent-ui.js") return send(res, 200, await readFile(path.join(kitDir, "atlas-agent-ui.js"), "utf8"), "text/javascript");
     if (p === "/agent-ui/atlas-agent-ui.css") return send(res, 200, await readFile(path.join(kitDir, "atlas-agent-ui.css"), "utf8"), "text/css");
     if (p === "/avatar.svg") return send(res, 200, await readFile(avatar, "utf8").catch(() => "<svg xmlns='http://www.w3.org/2000/svg'/>"), "image/svg+xml");

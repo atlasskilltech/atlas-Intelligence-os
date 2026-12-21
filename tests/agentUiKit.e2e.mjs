@@ -302,3 +302,57 @@ test("v1.1: launcher key — Alt+A opens and Esc closes the slide-over; destroy(
   assert.equal(await other.locator(".aui-slide").count(), 0, "the key listener is gone");
   await other.close();
 });
+
+// ---------------- v1.2
+test("v1.2: inside a portal layout the composer is on screen without scrolling the page", async () => {
+  for (const viewport of [{ width: 1793, height: 862 }, { width: 1366, height: 700 }]) {
+    const { page, errors } = await open("/portal.html", viewport);
+    const box = await page.locator(".aui-composer").boundingBox();
+    assert.ok(box.y + box.height <= viewport.height, `composer bottom ${box.y + box.height} within ${viewport.height}`);
+    assert.ok(await page.isVisible(".aui-textarea"));
+    const head = await page.locator(".aui-head").boundingBox();
+    assert.ok(head.height < 110, `header stays one row (${head.height}px)`);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test("v1.2: open / hide the side panel, each section, suggestions and What I noticed — kept after reload", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(base + "/");
+  await page.waitForSelector(".aui-noticed-item");
+  // a rail section
+  await page.click(".aui-sec[data-sec=missions] .aui-fold");
+  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), false);
+  assert.equal(await page.getAttribute(".aui-sec[data-sec=missions] .aui-fold", "aria-expanded"), "false");
+  // suggestions and What I noticed
+  await page.click(".aui-suggest-toggle");
+  assert.equal(await page.isVisible(".aui-cards"), false);
+  await page.click(".aui-noticed-head .aui-fold");
+  assert.equal(await page.isVisible(".aui-noticed-item"), false);
+  // the whole side panel
+  await page.click(".aui-rail-toggle");
+  assert.equal(await page.isVisible(".aui-rail"), false);
+  await page.reload();
+  await page.waitForSelector(".aui-noticed-head");
+  assert.equal(await page.isVisible(".aui-rail"), false, "rail stays hidden");
+  assert.equal(await page.isVisible(".aui-cards"), false, "suggestions stay hidden");
+  assert.equal(await page.isVisible(".aui-noticed-item"), false, "What I noticed stays folded");
+  await page.click(".aui-rail-toggle");
+  assert.equal(await page.isVisible(".aui-rail"), true);
+  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), false, "missions stays folded");
+  assert.equal(await page.isVisible(".aui-sec[data-sec=history] .aui-sec-body"), true);
+  await page.click(".aui-sec[data-sec=missions] .aui-fold");
+  await page.click(".aui-suggest-toggle");
+  await page.click(".aui-noticed-head .aui-fold");
+  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), true);
+  assert.equal(await page.isVisible(".aui-cards"), true);
+  assert.equal(await page.isVisible(".aui-noticed-item"), true);
+  // a rail hidden on a big screen still opens as a drawer on a phone
+  await page.click(".aui-rail-toggle");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.click(".aui-rail-toggle");
+  assert.equal(await page.isVisible(".aui-rail"), true);
+  await ctx.close();
+});
