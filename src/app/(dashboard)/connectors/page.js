@@ -130,7 +130,7 @@ export default async function ConnectorsPage() {
       label: "Automations",
       icon: <Icon name="bot" className="size-4" />,
       count: automations ? automations.rows.filter((r) => r.state === "live").length : undefined,
-      hint: "Every automation the connected portals run — live, disabled, draft and deleted — with who created and owns it, when, its schedule and its last run. Click a row for every detail.",
+      hint: "Every automation the connected portals run — live, disabled, draft and deleted — with who created and owns it, when, its schedule and its last run. Click a row for every detail; Enable / Disable switches it in the portal itself, and changes made in a portal show here within 30 seconds.",
       content: automations ? (
         <AutomationsLog initial={automations} />
       ) : (

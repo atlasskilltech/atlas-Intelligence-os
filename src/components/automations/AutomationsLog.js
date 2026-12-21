@@ -1,9 +1,11 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { isRoleRequired } from "@/components/ui/AccessDeniedDialog";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Field, Input, Select } from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Alert, EmptyState, Spinner } from "@/components/ui/States";
@@ -11,7 +13,7 @@ import { Alert, EmptyState, Spinner } from "@/components/ui/States";
 async function api(path, options) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message || "Request failed.");
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message || "Request failed."), { type: data?.error?.type });
   return data;
 }
 
@@ -37,6 +39,14 @@ const CHANGE_LABEL = {
   "agent.deleted": "Deleted",
 };
 const EMPTY = { portal: "", state: "", kind: "", made: "", q: "" };
+const LIVE_EVERY_MS = 30_000;
+
+/** Enable / Disable a portal automation: what the row may offer, or null. Pure. */
+function toggleFor(r, ops) {
+  if (r.state === "deleted") return null;
+  if (r.state === "live") return ops?.deactivate && r.capabilities?.deactivate !== false ? "deactivate" : null;
+  return ops?.activate && r.capabilities?.activate !== false ? "activate" : null;
+}
 
 function Person({ p, fallback = "—" }) {
   if (!p) return <span className="text-slate-400">{fallback}</span>;
@@ -167,6 +177,49 @@ export default function AutomationsLog({ initial }) {
   const [open, setOpen] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const [ask, setAsk] = useState(null); // { row, op }
+  const [toggling, setToggling] = useState(null); // row key
+  const opsOf = useMemo(() => Object.fromEntries(data.portals.map((p) => [p.id, p.ops])), [data.portals]);
+
+  // Live view: re-read every portal's mirror every 30 s while the tab is on
+  // screen, so a change made inside a portal (its agent.* event) shows here.
+  const quiet = useRef(false);
+  useEffect(() => {
+    quiet.current = busy || !!toggling;
+  }, [busy, toggling]);
+  useEffect(() => {
+    const tick = () => {
+      if (document.hidden || quiet.current) return;
+      api("/api/automations").then(setData).catch(() => {});
+    };
+    const t = setInterval(tick, LIVE_EVERY_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+
+  async function toggle(r, op) {
+    setToggling(r.key);
+    setMessage(null);
+    try {
+      const d = await api(`/api/connectors/projects/${encodeURIComponent(r.projectId)}/agents`, { method: "POST", body: JSON.stringify({ agentId: r.id, op }) });
+      const on = d.agent ? d.agent.active : op === "activate";
+      setData(await api("/api/automations"));
+      setMessage({
+        tone: d.warnings?.length ? "warning" : "success",
+        text: `${r.name} is now ${on ? "live" : "disabled"} in ${r.portal}.${d.warnings?.length ? ` ${d.warnings.join(" ")}` : ""}`,
+      });
+      setAsk(null);
+    } catch (err) {
+      setAsk(null);
+      // A role refusal opens the red "Access required" popup instead.
+      if (!isRoleRequired(err)) setMessage({ tone: "error", text: `${r.portal} did not change ${r.name}: ${err.message}` });
+    } finally {
+      setToggling(null);
+    }
+  }
 
   const kinds = useMemo(() => [...new Set(data.rows.map((r) => r.kind).filter(Boolean))].sort(), [data.rows]);
   const counts = useMemo(() => {
@@ -193,7 +246,7 @@ export default function AutomationsLog({ initial }) {
 
   const missingCreator = data.rows.length > 0 && data.rows.every((r) => !r.createdBy && r.createdAtSource !== "portal");
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
-  const toggle = (key) => setOpen((s) => {
+  const flip = (key) => setOpen((s) => {
     const n = new Set(s);
     n.has(key) ? n.delete(key) : n.add(key);
     return n;
@@ -342,6 +395,7 @@ export default function AutomationsLog({ initial }) {
                     <th className="px-3 py-2">Last updated</th>
                     <th className="px-3 py-2">Schedule</th>
                     <th className="px-3 py-2">Last run · next</th>
+                    <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -349,9 +403,9 @@ export default function AutomationsLog({ initial }) {
                     const isOpen = open.has(r.key);
                     return (
                       <Fragment key={r.key}>
-                        <tr className={`cursor-pointer align-top hover:bg-slate-50 ${r.state === "deleted" ? "opacity-70" : ""}`} onClick={() => toggle(r.key)}>
+                        <tr className={`cursor-pointer align-top hover:bg-slate-50 ${r.state === "deleted" ? "opacity-70" : ""}`} onClick={() => flip(r.key)}>
                           <td className="px-2 py-2.5 text-slate-400">
-                            <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} details of ${r.name}`} onClick={(e) => (e.stopPropagation(), toggle(r.key))}>
+                            <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} details of ${r.name}`} onClick={(e) => (e.stopPropagation(), flip(r.key))}>
                               <Icon name={isOpen ? "collapse" : "expand"} className="size-3.5" />
                             </button>
                           </td>
@@ -404,10 +458,22 @@ export default function AutomationsLog({ initial }) {
                             </div>
                             {r.nextRunAt && r.state === "live" && <div className="mt-0.5 text-[11px] text-slate-500">Next {whenShort(r.nextRunAt)}</div>}
                           </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                            {(() => {
+                              const op = toggleFor(r, opsOf[r.projectId]);
+                              if (!op) return r.state === "deleted" ? null : <span className="text-[11px] text-slate-400" title="This portal's key does not allow switching its automations on or off.">—</span>;
+                              const spin = toggling === r.key;
+                              return (
+                                <Button size="sm" variant={op === "deactivate" ? "secondary" : "primary"} disabled={!!toggling} onClick={() => setAsk({ row: r, op })}>
+                                  {spin ? <Spinner className="size-3.5" /> : <Icon name={op === "deactivate" ? "pause" : "play"} className="size-3.5" />} {op === "deactivate" ? "Disable" : "Enable"}
+                                </Button>
+                              );
+                            })()}
+                          </td>
                         </tr>
                         {isOpen && (
                           <tr>
-                            <td colSpan={9} className="p-0">
+                            <td colSpan={10} className="p-0">
                               <Details r={r} />
                             </td>
                           </tr>
@@ -421,6 +487,21 @@ export default function AutomationsLog({ initial }) {
           )}
         </CardBody>
       </Card>
+
+      <ConfirmDialog
+        open={!!ask}
+        title={ask ? `${ask.op === "deactivate" ? "Disable" : "Enable"} “${ask.row.name}”?` : ""}
+        confirmLabel={ask?.op === "deactivate" ? `Disable in ${ask?.row.portal}` : `Enable in ${ask?.row.portal}`}
+        tone={ask?.op === "deactivate" ? "danger" : "brand"}
+        busy={!!toggling}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => toggle(ask.row, ask.op)}
+      >
+        {ask?.op === "deactivate"
+          ? `${ask.row.portal} stops running this ${kindLabel(ask.row.kind).toLowerCase()} right away — no emails, messages or updates from it until it is enabled again.`
+          : `${ask?.row.portal} starts running this ${kindLabel(ask?.row.kind).toLowerCase()} right away, on its own schedule or trigger.`}{" "}
+        The change is made in the portal itself, as you, so the portal&apos;s own rules still apply.
+      </ConfirmDialog>
 
       <Card>
         <CardHeader title="Portals" description="Where each portal's automation list comes from and when it last changed." />

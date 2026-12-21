@@ -515,7 +515,16 @@ export async function agentOp(actor, projectId, agentId, op) {
     await updateJson(FILE, EMPTY, (data) => {
       const all = { ...(data?.projects || {}) };
       const cur = all[projectId] || {};
-      all[projectId] = { ...cur, agents: { ...(cur.agents || {}), [updated.id]: updated } };
+      const next = { ...cur, agents: { ...(cur.agents || {}), [updated.id]: updated } };
+      // Switched from IntelligenceOS: show it as the last change now (the portal's own
+      // agent.* event follows and counts it), without counting it twice.
+      if (op !== "run") {
+        const at = now();
+        const meta = { ...(cur.meta || {}) };
+        meta[updated.id] = { changes: 0, runsSeen: 0, failedRuns: 0, firstSeenAt: at, ...(meta[updated.id] || {}), lastChangeAt: at, lastChange: op === "activate" ? "agent.activated" : "agent.deactivated", lastOrigin: "intos" };
+        next.meta = meta;
+      }
+      all[projectId] = next;
       return { value: { projects: all }, result: null };
     });
   }
