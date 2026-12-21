@@ -238,7 +238,8 @@ const notified = new Set(); // keys emailed in this process (the store's flag co
 /** Emails a portal's notify list about new proposals (once each). Skips quietly without email set up. */
 export async function notifyApprovers(projectId, rows, settings) {
   const to = settings.portals?.[projectId]?.notify || [];
-  const fresh = rows.filter((x) => x.status === "proposed" && !x.notifiedAt && !notified.has(x.key));
+  // Only what the agent prepared on its own: a person's own request is decided by that person, right where they asked.
+  const fresh = rows.filter((x) => x.status === "proposed" && x.agentOriginated && !x.notifiedAt && !notified.has(x.key));
   if (!to.length || !fresh.length) return { sent: 0 };
   const cfg = getEmailConfig();
   if (!cfg) return { sent: 0, reason: "email not set up" };
