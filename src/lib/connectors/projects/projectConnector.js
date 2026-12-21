@@ -38,6 +38,16 @@ const PROJECT_MAX_BYTES = 8_000_000;
 // Per-user manifests (delegated projects), cached for 10 minutes
 // ---------------------------------------------------------------------------
 
+/**
+ * Actions only a PERSON may use, from the Approvals inbox (docs/AGENT_API_SPEC.md §2d):
+ * deciding a portal agent's proposal. They are never shown to the planner, NEXUS
+ * chat or any agent run, and callAction refuses them unless the caller is the
+ * Approvals module acting for a named person ({ human: true }) — so an agent can
+ * never approve its own proposal, even if a prompt asks it to.
+ */
+export const HUMAN_ONLY_ACTIONS = new Set(["list_pending_actions", "approve_action", "reject_action"]);
+const agentSafe = (list) => list.filter((a) => !HUMAN_ONLY_ACTIONS.has(a.id));
+
 const USER_MANIFEST_TTL_MS = 10 * 60_000;
 const userManifests = new Map(); // `${projectId}|${keyLast4}|${email}` → { at, actions, refused }
 
@@ -47,7 +57,12 @@ const userManifests = new Map(); // `${projectId}|${keyLast4}|${email}` → { at
  * Falls back to the project-wide list when there is no email or the project
  * can't be reached (the project still checks every call itself).
  */
-export async function actionsFor(p, userEmail, { now = Date.now() } = {}) {
+export async function actionsFor(p, userEmail, { now = Date.now(), human = false } = {}) {
+  const r = await actionsForAny(p, userEmail, { now });
+  return human ? r : { ...r, actions: agentSafe(r.actions) };
+}
+
+async function actionsForAny(p, userEmail, { now }) {
   if (!userEmail) return { actions: p.manifest.actions, source: "project" };
   const key = `${p.id}|${p.keyLast4}|${userEmail.toLowerCase()}`;
   const hit = userManifests.get(key);
@@ -211,7 +226,10 @@ export function unwrapGenericAction(actionId, params, allowedActions = []) {
   throw new Error(`"${actionId}" is the tool, not an action. Set "action" to one of the project's action ids (e.g. ${ids.slice(0, 3).join(", ") || "none"}) and put only that action's parameters in "params". Allowed: ${ids.join(", ") || "none"}.`);
 }
 
-export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false }) {
+export async function callAction({ projectId, actionId, tool = null, params = {}, run = null, userEmail = null, timeZone = null, allowDisabled = false, human = false }) {
+  if (HUMAN_ONLY_ACTIONS.has(actionId) && (!human || run || tool)) {
+    throw new Error(`"${actionId}" decides a portal agent's proposal, and only a person may do that, from IntelligenceOS → Approvals.`);
+  }
   let p;
   try {
     p = await getProject(projectId);
@@ -225,7 +243,7 @@ export async function callAction({ projectId, actionId, tool = null, params = {}
     throw new Error(`${p.name} only works for a named person, but no signed-in user is known for this call (the agent's owner has no email). Ask an administrator.`);
   }
 
-  const allowed = await actionsFor(p, email);
+  const allowed = await actionsFor(p, email, { human });
   if (allowed.refused) throw new Error(`${allowed.refused} Ask the ${p.name} administrator for access.`);
   if (!allowed.actions.some((a) => a.id === actionId)) {
     const unwrapped = unwrapGenericAction(actionId, params, allowed.actions);

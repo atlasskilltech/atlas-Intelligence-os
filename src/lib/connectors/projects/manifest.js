@@ -10,7 +10,7 @@ import { z } from "zod";
  */
 
 export const SPEC_VERSION = "atlas-agent-api/1";
-export const MAX_ACTIONS = 100;
+export const MAX_ACTIONS = 150; // the largest portal (Dashboard) lists ~103 since §2d
 
 const KEY_RE = /^[a-z][a-z0-9_]{1,59}$/;
 const PARAM_RE = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/;

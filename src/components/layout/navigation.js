@@ -3,6 +3,7 @@ import { SUPER_AGENT } from "@/lib/portals/portalAgents";
 export const PRIMARY_NAV = [
   { href: "/voice", label: SUPER_AGENT.name, icon: "mic" },
   { href: "/network", label: "Agent Network", icon: "network" },
+  { href: "/approvals", label: "Approvals", icon: "verified" },
   { href: "/connectors", label: "Plugins", icon: "plug" },
 ];
 
