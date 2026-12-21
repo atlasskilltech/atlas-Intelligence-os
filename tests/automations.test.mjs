@@ -27,6 +27,11 @@ test("slimAgent keeps created/updated details only when the portal sends them", 
   assert.equal(rich.url, undefined);
   assert.deepEqual(rich.details, { Audience: "Counsellors" });
   assert.equal(slimPerson(""), null);
+  // Older portal field names still fill the columns.
+  const old = slimAgent(a("z", { triggers: ["call.scored"], executionCount: 7, links: { crm: "https://crm.example/automations/z/builder" } }));
+  assert.equal(old.trigger, "event: call.scored");
+  assert.equal(old.runCount, 7);
+  assert.equal(old.url, "https://crm.example/automations/z/builder");
 });
 
 test("events track first seen, created, last change and deletions", () => {

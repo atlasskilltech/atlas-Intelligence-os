@@ -99,6 +99,11 @@ export async function listAutomations() {
       connected: p.enabled && p.status === "connected",
       twoWay: !!p.events?.registered,
       canList: (p.manifest?.actions || []).some((x) => x.id === "list_agents"),
+      // Enable / Disable go through the portal's own actions (the key's "manage agents" scope decides).
+      ops: {
+        activate: (p.manifest?.actions || []).some((x) => x.id === "activate_agent"),
+        deactivate: (p.manifest?.actions || []).some((x) => x.id === "deactivate_agent"),
+      },
       lastEventAt: m?.lastEventAt || p.events?.lastEventAt || null,
       syncedAt: m?.syncedAt || null,
       counts,
