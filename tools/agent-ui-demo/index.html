@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AILA — agent page (atlas-agent-ui demo)</title>
+  <link rel="stylesheet" href="/agent-ui/atlas-agent-ui.css">
+  <style>html, body { margin: 0; height: 100%; } #agent { height: 100vh; }</style>
+</head>
+<body>
+  <div id="agent"></div>
+  <script src="/agent-ui/atlas-agent-ui.js"></script>
+  <script>
+    window.ui = AtlasAgentUI.mount(document.getElementById("agent"), { base: "/ui", csrf: "demo-token", embed: location.search.includes("embed=1") });
+  </script>
+</body>
+</html>

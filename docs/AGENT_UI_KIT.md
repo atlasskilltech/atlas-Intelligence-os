@@ -1,0 +1,118 @@
+# atlas-agent-ui — the shared agent page (kit + contract)
+
+The one agent page every ATLAS portal uses (layout and labels: `docs/AGENT_PAGE_STANDARD.md`).
+
+- **Kit files** (source of truth, copy them unchanged into each portal):
+  `public/agent-ui/atlas-agent-ui.js` and `public/agent-ui/atlas-agent-ui.css`.
+  No framework, no build step, no dependencies. Version in `AtlasAgentUI.version`.
+- **Each portal** serves the JSON endpoints below under one base path (e.g. `/crm-agent/ui`), mapped onto
+  what it already has, and one HTML page that mounts the kit:
+
+```html
+<link rel="stylesheet" href="/agent-ui/atlas-agent-ui.css">
+<div id="agent"></div>
+<script src="/agent-ui/atlas-agent-ui.js"></script>
+<script>
+  AtlasAgentUI.mount(document.getElementById("agent"), {
+    base: "/crm-agent/ui",                 // the endpoints below
+    csrf: "<%= csrfToken %>",               // sent as X-CSRF-Token on every non-GET (optional)
+    embed: location.search.includes("embed=1"),
+  });
+</script>
+```
+
+Updating the kit = copy the two files again. A portal never edits them; anything portal-specific comes
+from `boot`. The kit escapes every string it renders (no HTML from the server is ever inserted), so
+answers use the structured fields below, not HTML.
+
+All requests send cookies (`credentials: "same-origin"`) — the portal's normal session decides who the
+person is; the endpoints enforce the portal's own permissions exactly as its current page does.
+Errors: any non-2xx with `{ "error": "plain sentence" }`; the kit shows the sentence.
+
+## Endpoints (relative to `base`)
+
+### `GET /boot` — everything the page needs to draw itself
+```jsonc
+{
+  "agent":  { "name": "AILA", "meaning": "ATLAS Intelligent Lead Assistant", "tagline": "Your Intelligent Companion at ATLAS",
+              "portal": "ATLAS CRM", "color": "#16a34a", "avatar": "/agents/aila.svg" },
+  "user":   { "name": "Prasun Pakhira", "firstName": "Prasun", "role": "Admin", "isAdmin": true },
+  "status": { "state": "ready", "note": "" },                 // ready | basic (no AI key) | offline
+  "usage":  { "questions": { "used": 3, "limit": 200 }, "changes": { "used": 0, "limit": 50 } },  // limit null = no limit
+  "modes":  { "mode": "agent", "act": "ask", "canDo": true,   // act: ask = Ask me first, do = Just do it (only if canDo)
+              "replyLang": "auto", "speechLang": "en-IN", "rate": 1,
+              "languages": [{ "code": "auto", "label": "Auto (like me)" }, { "code": "en", "label": "English" }, { "code": "hi", "label": "हिन्दी" }] },
+  "links":  { "settings": "/settings/aila", "connect": "/ai-agents/connect", "portalHome": "/" },   // null = hide
+  "features": { "inbox": true, "automations": true, "report": true, "allUsers": true, "rebuildMemory": true, "orgMemory": true },
+  "cards":   [{ "icon": "📊", "title": "Every report, one question", "text": "Leads, funnels…", "prompt": "Show today's lead funnel" }],
+  "starters": ["Which leads are untouched for 24 h?"],
+  "catalogue": [{ "name": "Move leads to a stage", "kind": "change", "text": "…" }],   // "What I can do"; kind: look | change
+  "limits":  { "maxChars": 4000, "maxFiles": 5, "accept": ".xlsx,.xls,.csv,.txt,.md,.json,.docx,.pdf,.pptx,image/*" },
+  "retentionDays": 90
+}
+```
+
+### Preferences
+- `PUT /prefs` `{ mode?, act?, replyLang?, speechLang?, rate? }` → `{ modes }` (stored per person on the
+  server; `act: "do"` is refused unless the person's role allows it).
+
+### Asking
+- `POST /ask` — JSON `{ message, chatId?, mode, act, replyLang, report?: true }`, or `multipart/form-data`
+  with the same fields plus `files[]` when files are attached. →
+```jsonc
+{
+  "chatId": "c_123", "title": "Untouched leads",
+  "answer": {
+    "text": "**12 leads** are untouched…",          // light markdown: **bold**, *italic*, `code`, lists, [label](url), line breaks
+    "tables": [{ "title": "Leads", "columns": ["Name", "Owner"], "rows": [["Kavya", "Neha"]], "csv": "/…/export.csv" }],
+    "chips":  ["Reassign them", "Email the owners"],  // reply choices — clicking sends that text
+    "links":  [{ "label": "Open in CRM", "url": "/leads?filter=…", "status": "Open" }],
+    "switchToAgent": false                           // true in Chat mode when the request needs Agent mode
+  },
+  "proposals": [ PROPOSAL ],                          // changes waiting for this person's Confirm
+  "usage": { … same as boot … }
+}
+```
+- `POST /proposals/:id/confirm` → `{ proposal, result: { status, summary } }`
+- `POST /proposals/:id/cancel` → `{ proposal }`
+- `POST /feedback` `{ chatId, index, up: true|false, correction? }` → `{ ok: true }`
+
+`PROPOSAL` is the §2d Proposal of `docs/AGENT_API_SPEC.md` (`id, title, summary, status, category,
+audience, count, reversible, agentOriginated, origin, requestedBy, createdAt, expiresAt, evidence,
+preview{lines,changes[{record,field,from,to}]}, url`) plus `canDecide: bool`.
+
+### Left rail
+| Endpoint | Answer |
+|---|---|
+| `GET /history?scope=mine\|all&kind=all\|agent\|chat&q=&user=` | `{ items: [{ id, title, kind, at, count, pinned, user? }], users?: [{ id, name }] }` |
+| `GET /history/:id` | `{ id, title, kind, readOnly, messages: [{ role: "user"\|"agent", text, at, answer?, proposals? }] }` |
+| `PATCH /history/:id` `{ title?, pinned? }` · `DELETE /history/:id` | `{ ok: true }` |
+| `GET /waiting?status=waiting\|decided&q=` | `{ items: [PROPOSAL] }` — what this person may decide (owner/backup: the agent's own too) |
+| `POST /waiting/:id/approve` · `/reject` `{ note }` | `{ proposal, result? }` — same rules as Confirm/Cancel |
+| `GET /inbox?status=todo\|done\|all` | `{ items: [{ id, title, text, at, read, url? }], unread }` |
+| `POST /inbox/:id/read` | `{ ok: true }` |
+| `GET /missions` | `{ items: [{ id, name, prompt, schedule, scheduleText, on, mayPrepare, nextAt, lastRun: { at, status, summary }, canEdit }], templates: [{ id, name, text }], canCreate }` |
+| `POST /missions` `{ name, prompt, schedule, mayPrepare }` or `{ templateId }` · `PATCH /missions/:id` · `DELETE /missions/:id` | `{ mission }` |
+| `POST /missions/:id/run` · `/on` · `/off` | `{ mission, result? }` |
+| `GET /automations` | `{ active, total, items: [{ id, name, on, trigger, url? }], advice: [{ title, text, prompt? }] }` |
+| `GET /activity?all=0\|1&q=` | `{ tiles: { done, waiting, failed, declined }, items: [{ id, title, status, at, user?, url? }], canSeeAll }` |
+| `GET /memory` | `{ me: [{ id, text }], org: [{ id, text }] \| null, data: { asOf, canRebuild } }` |
+| `POST /memory` `{ text, scope: "me"\|"org" }` · `DELETE /memory/:id` · `POST /memory/rebuild` | `{ ok: true }` |
+
+### Main
+| Endpoint | Answer |
+|---|---|
+| `GET /noticed?refresh=0\|1` | `{ asOf, items: [{ id, severity: "high"\|"medium"\|"info", title, text, ask, fix: bool }] }` |
+| `POST /noticed/:id/fix` | `{ proposal }` — the fix as a proposal (lands in Waiting for you) |
+| `GET /status` | `{ status, usage }` — polled every 60 s |
+| `GET /transcript/:chatId` | a PDF (or text) download — the kit only links to it |
+
+### Voice (optional)
+The kit uses the browser's speech recognition and speech synthesis. When `boot.voice = { server: true }`,
+it uses `POST /voice/transcribe` (audio blob → `{ text }`) and `POST /voice/speak` (`{ text, lang, rate }`
+→ audio) instead.
+
+## Conformance
+`tests/agentUiKit.e2e.mjs` (IntelligenceOS) runs the kit against `tools/agent-ui-demo/mock-server.mjs`
+— a complete in-memory implementation of this contract, also the reference for portal adapters. Each
+portal adds an adapter test that calls its own endpoints and checks the shapes above.
