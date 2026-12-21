@@ -286,12 +286,19 @@ test("v1.1: server voice — Talk records, /voice/transcribe sends the words, /v
   await page.close();
 });
 
-test("v1.1: launcher key — Alt+A opens and Esc closes the slide-over", async () => {
+test("v1.1: launcher key — Alt+A opens and Esc closes the slide-over; destroy() removes it all", async () => {
   const other = await browser.newPage();
   await other.goto(base + "/other.html");
   await other.keyboard.press("Alt+KeyA");
   await other.waitForSelector(".aui-slide iframe");
   await other.keyboard.press("Escape");
   await other.waitForSelector(".aui-slide", { state: "detached" });
+  const same = await other.evaluate(() => AtlasAgentUI.launcher({ href: "/" }) === AtlasAgentUI.launcher({ href: "/" }));
+  assert.equal(same, true);
+  await other.evaluate(() => AtlasAgentUI.launcher().destroy());
+  assert.equal(await other.locator(".aui-launcher").count(), 0);
+  await other.keyboard.press("Alt+KeyA");
+  await other.waitForTimeout(200);
+  assert.equal(await other.locator(".aui-slide").count(), 0, "the key listener is gone");
   await other.close();
 });

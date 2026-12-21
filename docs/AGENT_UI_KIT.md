@@ -128,6 +128,7 @@ it uses `POST /voice/transcribe` (multipart: `audio` (webm/ogg blob), `lang` →
 | `mount` options | `headerActions: [{ label, onClick }]` (extra header buttons, e.g. ORIN's "Open my panel"), `ask: "<question>"` (the page sends it at once) |
 | mount handle | `send, newChat, openChat, openWaiting(focusId), openInbox, openMissions, openMemory, openHistory, openActivity, openAutomations, openNoticed, listen, destroy` |
 | `launcher` | `key: "a"` — Alt+A opens/closes the slide-over; Esc closes it. The embed page must allow same-origin framing (`X-Frame-Options: SAMEORIGIN` / `frame-ancestors 'self'`). |
+| `launcher` handle (1.1.1) | `AtlasAgentUI.launcher(o)` returns `{ open, close, destroy }` (the same one if called again); `destroy()` removes the button, slide-over and key listener — call it on client-side navigation in single-page apps |
 | embed | the welcome cards are hidden in the slide-over (starters stay) |
 | What I noticed | after a conversation starts, ↻ Re-read opens it in a drawer |
 
