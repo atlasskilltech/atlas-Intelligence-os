@@ -42,11 +42,20 @@ export function createState() {
       { id: "n2", severity: "medium", title: "14776 leads not opened for over 24 hours", text: "First response is the biggest conversion lever.", ask: "Which counsellors have unopened leads?", fix: true },
     ],
     log: [],
+    bootExtra: {},
     seq: 10,
     asOf: iso(now - 3 * 3600_000),
     proposalFor: proposal,
   };
 }
+
+// 0.1 s of silence, for /voice/speak.
+const SILENT_WAV = (() => {
+  const n = 800, b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  return b;
+})();
 
 function send(res, status, body, type = "application/json") {
   res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
@@ -68,6 +77,7 @@ export function createServer(state = createState()) {
     catalogue: [{ name: "Search leads", kind: "look", text: "Find leads by any field" }, { name: "Move leads to a stage", kind: "change", text: "Changes the Lead Stage" }],
     limits: { maxChars: 4000, maxFiles: 5, accept: ".xlsx,.csv,.pdf,image/*" },
     retentionDays: 90,
+    ...S.bootExtra,
   });
   const find = (id) => S.waiting.find((p) => p.id === id);
   const settle = (p, status, note) => {
@@ -89,7 +99,7 @@ export function createServer(state = createState()) {
       const m = /name="message"\r\n\r\n([\s\S]*?)\r\n--/.exec(raw);
       body = { message: m ? m[1] : "", files: (raw.match(/filename="([^"]+)"/g) || []).map((s) => s.slice(10, -1)) };
     }
-    S.log.push({ method: req.method, path: p, query: Object.fromEntries(url.searchParams), body, csrf: req.headers["x-csrf-token"] || null });
+    S.log.push({ method: req.method, path: p, query: Object.fromEntries(url.searchParams), body, csrf: req.headers["x-csrf-token"] || null, xrw: req.headers["x-requested-with"] || null });
 
     // static
     if (p === "/") return send(res, 200, await readFile(path.join(here, "index.html"), "utf8"), "text/html; charset=utf-8");
@@ -168,7 +178,7 @@ export function createServer(state = createState()) {
       return send(res, 200, { items, unread: S.inbox.filter((i) => !i.read).length });
     }
     if ((m = /^\/inbox\/([^/]+)\/read$/.exec(r)) && M === "POST") { const i = S.inbox.find((x) => x.id === m[1]); if (i) i.read = true; return send(res, 200, { ok: true }); }
-    if (r === "/missions" && M === "GET") return send(res, 200, { items: S.missions, templates: S.templates, canCreate: true });
+    if (r === "/missions" && M === "GET") return send(res, 200, { items: S.missions, templates: S.templates, canCreate: S.missionsCanCreate !== false });
     if (r === "/missions" && M === "POST") {
       const t = body.templateId ? S.templates.find((x) => x.id === body.templateId) : null;
       const mission = { id: `m${++S.seq}`, name: t ? t.name : body.name, prompt: t ? t.text : body.prompt, schedule: body.schedule || "daily 09:00", scheduleText: body.schedule || "Every day at 09:00", on: true, mayPrepare: !!body.mayPrepare, nextAt: null, lastRun: null, canEdit: true };
@@ -199,8 +209,15 @@ export function createServer(state = createState()) {
       if (!n || !n.fix) return send(res, 404, { error: "No fix for that." });
       const pr = S.proposalFor(`p${++S.seq}`, { title: "Remind counsellors with unopened leads", category: "reminder", count: 9, evidence: n.title });
       S.waiting.unshift(pr);
+      if (n.multi) {
+        const p2 = S.proposalFor(`p${++S.seq}`, { title: "Assign 3 unowned leads", category: "assign", count: 3, evidence: n.title });
+        S.waiting.unshift(p2);
+        return send(res, 200, { proposals: [pr, p2] });
+      }
       return send(res, 200, { proposal: pr });
     }
+    if (r === "/voice/transcribe" && M === "POST") return send(res, 200, { text: "Show my follow-ups for today" });
+    if (r === "/voice/speak" && M === "POST") return send(res, 200, SILENT_WAV, "audio/wav");
     if ((m = /^\/transcript\/([^/]+)$/.exec(r))) return send(res, 200, "Transcript", "text/plain");
     return send(res, 404, { error: "Not found." });
   });

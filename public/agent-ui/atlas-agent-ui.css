@@ -210,3 +210,11 @@
 .aui-slide-head { display: flex; align-items: center; gap: .6rem; padding: .5rem .75rem; border-bottom: 1px solid #e2e8f0; font: 14px system-ui; }
 .aui-slide-head strong { flex: 1; }
 .aui-slide iframe { flex: 1; border: 0; width: 100%; }
+
+/* v1.1 */
+.aui-notice { padding: 8px 16px; font-size: 13px; border-bottom: 1px solid var(--aui-line, #e5e7eb); background: #eff6ff; color: #1e3a8a; }
+.aui-notice-warn { background: #fffbeb; color: #78350f; }
+.aui-notice-error { background: #fef2f2; color: #7f1d1d; }
+.aui-proposal.aui-focus { outline: 2px solid var(--aui-color, #2563eb); outline-offset: 2px; }
+.aui-embed .aui-cards { display: none; }
+.aui-noticed-drawer { margin: 0; }

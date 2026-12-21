@@ -13,21 +13,21 @@ before(async () => {
   server = createServer(state);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 });
 after(async () => {
   await browser?.close();
   server?.close();
 });
 
-async function open(path = "/", viewport = { width: 1400, height: 900 }) {
+async function open(path = "/", viewport = { width: 1400, height: 900 }, ready = ".aui-noticed-item") {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
   page.on("dialog", (d) => d.dismiss());
   await page.goto(base + path);
-  await page.waitForSelector(".aui-noticed-item");
+  await page.waitForSelector(ready);
   return { page, errors };
 }
 const calls = (re, method) => state.log.filter((c) => re.test(c.path) && (!method || c.method === method));
@@ -198,5 +198,100 @@ test("small screens: the rail is a drawer behind ☰; launcher opens the agent o
   await other.waitForSelector(".aui-slide iframe");
   const frame = other.frame({ url: /embed=1/ });
   await frame.waitForSelector(".aui-embed .aui-noticed-item");
+  await other.close();
+});
+
+// ---------------- v1.1
+test("v1.1: boot.schedules and limits.missionChars shape the mission form; ＋ New hides without canCreate", async () => {
+  state.bootExtra = { schedules: [{ value: "daily 08:00", text: "Every day at 08:00" }, { value: "hourly :15", text: "Every hour at :15" }], limits: { maxChars: 4000, maxFiles: 5, accept: ".csv", missionChars: 3000 } };
+  const { page, errors } = await open();
+  await page.click(".aui-sec[data-sec=missions] >> text=＋ New");
+  const opts = await page.$$eval(".aui-drawer select option", (os) => os.map((o) => o.value));
+  assert.deepEqual(opts, ["daily 08:00", "hourly :15"]);
+  assert.equal(await page.getAttribute(".aui-drawer textarea", "maxlength"), "3000");
+  await page.close();
+  state.bootExtra = {};
+  const keep = state.missionsCanCreate;
+  state.missionsCanCreate = false;
+  const second = await open();
+  await second.page.waitForFunction(() => document.querySelector(".aui-sec[data-sec=missions] .aui-link")?.hidden === true);
+  state.missionsCanCreate = keep;
+  assert.deepEqual(errors, []);
+  await second.page.close();
+});
+
+test("v1.1: a fix with several proposals shows them all; Re-read after a chat opens What I noticed in a drawer", async () => {
+  state.noticed.push({ id: "n3", severity: "medium", title: "3 leads have no owner", text: "", ask: "", fix: true, multi: true });
+  const { page } = await open();
+  await page.locator(".aui-noticed-item", { hasText: "3 leads have no owner" }).locator("text=Prepare fix →").click();
+  await page.waitForSelector(".aui-log .aui-proposal >> text=Assign 3 unowned leads");
+  assert.equal(await page.locator(".aui-log .aui-proposal").count(), 2);
+  assert.equal(await page.isVisible(".aui-welcome"), false);
+  await page.click(".aui-head >> text=↻ Re-read");
+  await page.waitForSelector(".aui-drawer .aui-noticed-item");
+  state.noticed.pop();
+  await page.close();
+});
+
+test("v1.1: deep links ?open=missions, ?open=waiting&focus=, ?q= only fills; hooks headerActions and ask; X-Requested-With", async () => {
+  let { page } = await open("/?open=missions");
+  await page.waitForSelector(".aui-drawer >> text=AILA hourly watcher");
+  await page.close();
+  state.waiting.push(state.proposalFor("pf", { title: "Focus me" }));
+  ({ page } = await open("/?open=waiting&focus=pf"));
+  await page.waitForSelector(".aui-drawer .aui-proposal.aui-focus[data-id=pf]");
+  await page.close();
+  const before = calls(/\/ui\/ask$/, "POST").length;
+  ({ page } = await open("/?q=" + encodeURIComponent("Which leads are idle?")));
+  assert.equal(await page.inputValue(".aui-textarea"), "Which leads are idle?");
+  assert.equal(calls(/\/ui\/ask$/, "POST").length, before, "a link never sends by itself");
+  await page.close();
+  ({ page } = await open("/?hdr=1&ask=" + encodeURIComponent("Show my follow-ups for today"), undefined, ".aui-head"));
+  await page.waitForSelector(".aui-log .aui-msg.aui-agent");
+  assert.equal(calls(/\/ui\/ask$/, "POST").length, before + 1);
+  await page.click(".aui-head >> text=Open my panel");
+  assert.equal(await page.title(), "panel opened");
+  const api = state.log.filter((c) => c.path.startsWith("/ui/")).slice(-5);
+  assert.ok(api.length && api.every((c) => c.xrw === "AtlasAgentUI"), JSON.stringify(api.map((c) => [c.path, c.xrw])));
+  await page.close();
+});
+
+test("v1.1: notice banner, chips as {label, send}, agent-made cards don't say Asked by", async () => {
+  state.bootExtra = { notice: { text: "Maintenance tonight at 10 pm", tone: "warn" } };
+  const { page } = await open();
+  assert.equal(await page.textContent(".aui-notice-warn"), "Maintenance tonight at 10 pm");
+  state.bootExtra = {};
+  state.waiting.push(state.proposalFor("pa", { title: "Watcher fix", agentOriginated: true, requestedBy: { name: "Prasun" } }));
+  await page.click(".aui-sec[data-sec=waiting] .aui-sec-title");
+  await page.waitForSelector(".aui-drawer .aui-proposal >> text=Watcher fix");
+  const agentMade = await page.$$eval(".aui-drawer .aui-proposal", (cs) => cs.filter((c) => /prepared this/.test(c.textContent)).map((c) => /Asked by/.test(c.textContent)));
+  assert.ok(agentMade.length && agentMade.every((x) => x === false));
+  await page.close();
+});
+
+test("v1.1: server voice — Talk records, /voice/transcribe sends the words, /voice/speak plays the answer", async () => {
+  state.bootExtra = { voice: { server: true } };
+  const { page, errors } = await open("/?talk=1");
+  await page.click(".aui-mic");
+  await page.waitForSelector(".aui-voice-listening");
+  await page.waitForTimeout(400);
+  await page.click(".aui-mic");
+  await page.waitForSelector(".aui-log .aui-user >> text=Show my follow-ups for today");
+  await new Promise((r) => setTimeout(r, 800));
+  assert.equal(calls(/\/ui\/voice\/transcribe$/, "POST").length >= 1, true);
+  assert.equal(calls(/\/ui\/voice\/speak$/, "POST").length >= 1, true);
+  assert.equal(calls(/\/ui\/voice\/speak$/, "POST").at(-1).body.lang, "en-IN");
+  state.bootExtra = {};
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("v1.1: launcher key — Alt+A opens and Esc closes the slide-over", async () => {
+  const other = await browser.newPage();
+  await other.goto(base + "/other.html");
+  await other.keyboard.press("Alt+KeyA");
+  await other.waitForSelector(".aui-slide iframe");
+  await other.keyboard.press("Escape");
+  await other.waitForSelector(".aui-slide", { state: "detached" });
   await other.close();
 });

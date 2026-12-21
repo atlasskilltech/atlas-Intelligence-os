@@ -109,8 +109,27 @@ preview{lines,changes[{record,field,from,to}]}, url`) plus `canDecide: bool`.
 
 ### Voice (optional)
 The kit uses the browser's speech recognition and speech synthesis. When `boot.voice = { server: true }`,
-it uses `POST /voice/transcribe` (audio blob → `{ text }`) and `POST /voice/speak` (`{ text, lang, rate }`
-→ audio) instead.
+it uses `POST /voice/transcribe` (multipart: `audio` (webm/ogg blob), `lang` → `{ text }`) and
+`POST /voice/speak` (`{ text, lang, rate }` → audio bytes, e.g. `audio/mpeg` or `audio/wav`) instead.
+
+## v1.1 additions (all optional; v1.0 adapters keep working)
+| Where | What |
+|---|---|
+| `boot.schedules` | `[{ value, text }]` — only the mission schedules this portal supports (default: hourly, daily 07:00/09:00, weekdays 09:00 (Mon–Fri), weekly mon 09:00, monthly 1 09:00). `"hourly"` means at :00. |
+| `boot.limits.missionChars` | mission instruction length (default 4000) |
+| `boot.notice` | `{ text, tone: "info"\|"warn"\|"error" }` — a banner under the header (maintenance, Basic mode …) |
+| `POST /noticed/:id/fix` | may answer `{ proposals: [...] }` (several changes); all are shown |
+| `answer.chips` | strings or `{ label, send }` |
+| `boot.cards[].fill` | a card without `prompt` puts `fill` in the box instead of sending |
+| proposals | the note shows from `decision.note` or top-level `note`; "Asked by" is hidden on agent-made items |
+| missions | "＋ New" is hidden when `GET /missions` says `canCreate: false` |
+| every request | sends `X-Requested-With: AtlasAgentUI` (a portal may require it as a CSRF check) |
+| deep links | `?open=waiting\|inbox\|missions\|memory\|history\|activity\|automations\|noticed`, `?open=waiting&focus=<proposalId>` (highlights it), `?talk=1` (Talk mode), `?q=<text>` (fills the box — a link never sends by itself) |
+| `mount` options | `headerActions: [{ label, onClick }]` (extra header buttons, e.g. ORIN's "Open my panel"), `ask: "<question>"` (the page sends it at once) |
+| mount handle | `send, newChat, openChat, openWaiting(focusId), openInbox, openMissions, openMemory, openHistory, openActivity, openAutomations, openNoticed, listen, destroy` |
+| `launcher` | `key: "a"` — Alt+A opens/closes the slide-over; Esc closes it. The embed page must allow same-origin framing (`X-Frame-Options: SAMEORIGIN` / `frame-ancestors 'self'`). |
+| embed | the welcome cards are hidden in the slide-over (starters stay) |
+| What I noticed | after a conversation starts, ↻ Re-read opens it in a drawer |
 
 ## Conformance
 `tests/agentUiKit.e2e.mjs` (IntelligenceOS) runs the kit against `tools/agent-ui-demo/mock-server.mjs`

@@ -5,7 +5,7 @@
  */
 (function (global) {
   "use strict";
-  var VERSION = "1.0.0";
+  var VERSION = "1.1.0";
 
   // ------------------------------------------------------------------ helpers
   function h(tag, attrs) {
@@ -101,7 +101,7 @@
 
   function client(base, csrf) {
     function req(method, path, body) {
-      var opts = { method: method, credentials: "same-origin", headers: { Accept: "application/json" } };
+      var opts = { method: method, credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "AtlasAgentUI" } };
       if (csrf && method !== "GET") opts.headers["X-CSRF-Token"] = csrf;
       if (body instanceof FormData) opts.body = body;
       else if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
@@ -114,7 +114,14 @@
         });
       });
     }
+    function blob(path, body) {
+      var o = { method: "POST", credentials: "same-origin", headers: { "X-Requested-With": "AtlasAgentUI" } };
+      if (csrf) o.headers["X-CSRF-Token"] = csrf;
+      if (body instanceof FormData) o.body = body; else { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body || {}); }
+      return fetch(base.replace(/\/+$/, "") + path, o).then(function (r) { if (!r.ok) throw new Error("Voice failed (" + r.status + ")."); return r; });
+    }
     return {
+      blob: blob,
       get: function (p) { return req("GET", p); },
       post: function (p, b) { return req("POST", p, b === undefined ? {} : b); },
       put: function (p, b) { return req("PUT", p, b); },
@@ -129,7 +136,7 @@
   var enc = encodeURIComponent;
 
   var CATEGORY = { note: "Note", task: "Task", reminder: "Reminder", assign: "Assign", update: "Update", stage: "Stage change", message: "Message", payment: "Payment", delete: "Delete", bulk: "Bulk change", config: "Settings", other: "Change" };
-  var STATUS = { proposed: "Waiting", running: "Running", done: "Done", partial: "Partly done", failed: "Did not work", cancelled: "Said no", expired: "Expired" };
+  var STATUS = { proposed: "Waiting", running: "Running", done: "Done", partial: "Partly done", failed: "Did not work", cancelled: "Said no", declined: "Said no", rejected: "Said no", expired: "Expired" };
   var SPEECH = [["en-IN", "English (India)"], ["hi-IN", "हिन्दी"], ["en-US", "English (US)"], ["mr-IN", "मराठी"], ["gu-IN", "ગુજરાતી"], ["ta-IN", "தமிழ்"], ["te-IN", "తెలుగు"], ["bn-IN", "বাংলা"]];
   var RATES = [0.75, 1, 1.25, 1.5, 2];
   var SCHEDULES = [["hourly", "Every hour"], ["daily 07:00", "Every day at 07:00"], ["daily 09:00", "Every day at 09:00"], ["weekdays 09:00", "Weekdays (Mon–Fri) at 09:00"], ["weekly mon 09:00", "Every Monday at 09:00"], ["monthly 1 09:00", "1st of every month at 09:00"]];
@@ -211,11 +218,11 @@
           h("tbody", {}, changes.map(function (c) { return h("tr", {}, h("td", { text: c.record }), h("td", { text: c.field }), h("td", { class: "aui-muted", text: c.from || "—" }), h("td", { text: c.to })); }))) : null,
         lines.length ? h("ul", { class: "aui-lines" }, lines.map(function (l) { return h("li", { text: l }); })) : null,
         h("div", { class: "aui-row aui-muted aui-small" },
-          p.requestedBy ? h("span", { text: "Asked by " + (p.requestedBy.name || p.requestedBy.email || "") }) : null,
+          p.requestedBy && !p.agentOriginated ? h("span", { text: "Asked by " + (p.requestedBy.name || p.requestedBy.email || "") }) : null,
           p.createdAt ? h("span", { text: when(p.createdAt) }) : null,
           p.expiresAt && p.status === "proposed" ? h("span", { text: "Expires " + when(p.expiresAt) }) : null,
           safeUrl(p.url) ? h("a", { href: safeUrl(p.url), text: "Open" }) : null),
-        p.decision && p.decision.note ? h("p", { class: "aui-muted" }, "“" + p.decision.note + "”") : null);
+        (p.decision && p.decision.note) || p.note ? h("p", { class: "aui-muted" }, "“" + ((p.decision && p.decision.note) || p.note) + "”") : null);
       if (p.status === "proposed" && p.canDecide !== false && o.onDecide) {
         card.appendChild(h("div", { class: "aui-row" },
           h("button", { class: "aui-btn aui-primary", type: "button", text: o.approveLabel || "Confirm", onclick: function () { o.onDecide(p, true, card); } }),
@@ -257,10 +264,11 @@
         R.status, R.usage,
         h("div", { class: "aui-head-actions" },
           h("button", { class: "aui-btn", type: "button", text: "＋ New chat", onclick: newChat }),
-          h("button", { class: "aui-btn", type: "button", text: "↻ Re-read", title: "Re-read " + (a.portal || "the portal") + " and update What I noticed", onclick: function () { loadNoticed(true); } }),
+          h("button", { class: "aui-btn", type: "button", text: "↻ Re-read", title: "Re-read " + (a.portal || "the portal") + " and update What I noticed", onclick: reRead }),
           (b.catalogue || []).length ? h("button", { class: "aui-btn", type: "button", text: "What I can do", onclick: openCatalogue }) : null,
           safeUrl(links.connect) ? h("a", { class: "aui-btn", href: safeUrl(links.connect), text: "Connect AI tools" }) : null,
-          b.user.isAdmin && safeUrl(links.settings) ? h("a", { class: "aui-btn", href: safeUrl(links.settings), text: "⚙ Settings" }) : null));
+          b.user.isAdmin && safeUrl(links.settings) ? h("a", { class: "aui-btn", href: safeUrl(links.settings), text: "⚙ Settings" }) : null,
+          (opts.headerActions || []).filter(function (x) { return x && x.label && typeof x.onClick === "function"; }).map(function (x) { return h("button", { class: "aui-btn", type: "button", text: String(x.label), onclick: function () { x.onClick(); } }); })));
     }
     function paintStatus(st) {
       var s = (st && st.state) || "ready";
@@ -347,7 +355,7 @@
       // Inbox
       if (f.inbox) { R.inbox = section("inbox", "Inbox", { open: openInbox }); rail.appendChild(R.inbox.el); }
       // Missions
-      R.miss = section("missions", "Missions", { open: openMissions, extra: h("button", { class: "aui-link", type: "button", text: "＋ New", onclick: function () { missionForm(null); } }) });
+      R.miss = section("missions", "Missions", { open: openMissions, extra: (R.missNew = h("button", { class: "aui-link", type: "button", text: "＋ New", onclick: function () { missionForm(null); } })) });
       rail.appendChild(R.miss.el);
       // Runs by itself
       if (f.automations) { R.auto = section("automations", "Runs by itself", { open: openAutomations }); rail.appendChild(R.auto.el); }
@@ -412,7 +420,8 @@
         clear(R.wait.body).appendChild(ul);
       }).catch(function (e) { clear(R.wait.body).appendChild(h("p", { class: "aui-muted aui-small", text: e.message })); });
     }
-    function openWaiting() {
+    function openWaiting(focusId) {
+      if (typeof focusId !== "string") focusId = null;
       drawer("Waiting for you", function (body) {
         var status = "waiting", q = "";
         var list = h("div", { class: "aui-stack" });
@@ -421,7 +430,7 @@
           api.get("/waiting" + qs({ status: status, q: q })).then(function (r) {
             clear(list);
             if (!(r.items || []).length) return list.appendChild(h("p", { class: "aui-muted", text: status === "waiting" ? "Nothing is waiting for you. When " + N() + " prepares a change that needs a person, it appears here first." : "Nothing decided yet." }));
-            r.items.forEach(function (p) { list.appendChild(proposalCard(p, { approveLabel: "Approve", rejectLabel: "Say no", onDecide: function (pp, ok, card) { decideProposal(pp, ok, card, true); } })); });
+            r.items.forEach(function (p) { var c = proposalCard(p, { approveLabel: "Approve", rejectLabel: "Say no", onDecide: function (pp, ok, card) { decideProposal(pp, ok, card, true); } }); if (focusId && String(p.id) === focusId) { c.classList.add("aui-focus"); setTimeout(function () { if (c.scrollIntoView) c.scrollIntoView({ block: "center" }); }, 0); } list.appendChild(c); });
           }).catch(function (e) { clear(list).appendChild(h("p", { class: "aui-error", text: e.message })); });
         }
         body.appendChild(h("div", { class: "aui-row" }, seg([["waiting", "Waiting for you"], ["decided", "Already decided"]], status, function (v) { status = v; paint(); }),
@@ -480,6 +489,7 @@
     function refreshMissions() {
       return api.get("/missions").then(function (r) {
         S.missions = r;
+        if (R.missNew) R.missNew.hidden = r.canCreate === false;
         var items = r.items || [];
         R.miss.count.textContent = items.length ? items.filter(function (m) { return m.on; }).length + "/" + items.length : "";
         var ul = h("ul", { class: "aui-list aui-compact" });
@@ -506,14 +516,19 @@
         }).catch(function (e) { emptyLine(list, e.message); });
       });
     }
+    // boot.schedules: [{ value, text }] — only the schedules this portal supports; default SCHEDULES.
+    function schedules() {
+      var own = (S.boot.schedules || []).filter(function (x) { return x && x.value; }).map(function (x) { return [String(x.value), String(x.text || x.value)]; });
+      return own.length ? own : SCHEDULES;
+    }
     function missionForm(m) {
       drawer(m ? "Edit mission" : "New mission", function (body) {
         var name = h("input", { class: "aui-input", maxlength: 120, value: m ? m.name : "", "aria-label": "Name" });
-        var prompt = h("textarea", { class: "aui-input", rows: 4, maxlength: 2000, "aria-label": "What should " + N() + " do?", placeholder: "e.g. Every morning, list leads untouched for 24 hours by counsellor" });
+        var prompt = h("textarea", { class: "aui-input", rows: 4, maxlength: (S.boot.limits && S.boot.limits.missionChars) || 4000, "aria-label": "What should " + N() + " do?", placeholder: "e.g. Every morning, list leads untouched for 24 hours by counsellor" });
         prompt.value = m ? m.prompt || "" : "";
-        var cur = m ? m.schedule : "daily 07:00";
-        var sched = h("select", { class: "aui-input", "aria-label": "When" }, SCHEDULES.map(function (s) { return h("option", { value: s[0], text: s[1], selected: s[0] === cur ? true : null }); }));
-        if (m && !SCHEDULES.some(function (s) { return s[0] === cur; })) sched.appendChild(h("option", { value: cur, text: m.scheduleText || cur, selected: true }));
+        var list = schedules(), cur = m ? m.schedule : (list.some(function (s) { return s[0] === "daily 07:00"; }) ? "daily 07:00" : list[0][0]);
+        var sched = h("select", { class: "aui-input", "aria-label": "When" }, list.map(function (s) { return h("option", { value: s[0], text: s[1], selected: s[0] === cur ? true : null }); }));
+        if (m && !list.some(function (s) { return s[0] === cur; })) sched.appendChild(h("option", { value: cur, text: m.scheduleText || cur, selected: true }));
         var may = h("input", { type: "checkbox", checked: m && m.mayPrepare ? true : null });
         body.appendChild(h("div", { class: "aui-stack" },
           h("label", { class: "aui-label", text: "Name" }), name,
@@ -635,7 +650,7 @@
       R.welcome = h("div", { class: "aui-welcome" },
         h("h2", { class: "aui-greet", text: greeting(b.user.firstName) + " I'm " + b.agent.name + "." }),
         h("p", { class: "aui-muted", text: "Ask in your own words — or tell me what to do. " + (b.modes.act === "do" ? "Just do it is on: safe changes go ahead; anything risky still asks you." : "I ask you before I change anything.") }),
-        (b.cards || []).length ? h("div", { class: "aui-cards" }, b.cards.map(function (c) { return h("button", { class: "aui-card", type: "button", onclick: function () { if (c.prompt) send(c.prompt); else R.input.focus(); } }, h("span", { class: "aui-card-icon", text: c.icon || "✦" }), h("strong", { text: c.title }), h("span", { class: "aui-muted aui-small", text: c.text || "" })); })) : null,
+        (b.cards || []).length ? h("div", { class: "aui-cards" }, b.cards.map(function (c) { return h("button", { class: "aui-card", type: "button", onclick: function () { if (c.prompt) send(c.prompt); else { if (c.fill) R.input.value = String(c.fill); R.input.focus(); } } }, h("span", { class: "aui-card-icon", text: c.icon || "✦" }), h("strong", { text: c.title }), h("span", { class: "aui-muted aui-small", text: c.text || "" })); })) : null,
         (b.starters || []).length ? h("div", { class: "aui-chips" }, b.starters.map(function (s) { return h("button", { class: "aui-chip", type: "button", text: s, onclick: function () { send(s); } }); })) : null,
         R.noticed);
       R.main = h("main", { class: "aui-main" }, R.welcome, R.log);
@@ -644,13 +659,16 @@
       R.main.addEventListener("drop", function (e) { e.preventDefault(); R.main.classList.remove("aui-drop"); addFiles(e.dataTransfer.files); });
       return R.main;
     }
-    function loadNoticed(refresh) {
-      clear(R.noticed).appendChild(h("p", { class: "aui-muted aui-small", text: refresh ? "Re-reading…" : "Looking…" }));
+    function openNoticed(refresh) { drawer("What I noticed", function (body) { var box = h("div", { class: "aui-noticed aui-noticed-drawer" }); body.appendChild(box); loadNoticed(refresh, box); }); }
+    function reRead() { if (R.welcome.hidden) openNoticed(true); else loadNoticed(true); }
+    function loadNoticed(refresh, target) {
+      var T = target || R.noticed;
+      clear(T).appendChild(h("p", { class: "aui-muted aui-small", text: refresh ? "Re-reading…" : "Looking…" }));
       return api.get("/noticed" + (refresh ? "?refresh=1" : "")).then(function (r) {
-        clear(R.noticed);
-        R.noticed.appendChild(h("div", { class: "aui-row aui-noticed-head" }, h("h3", { text: "What I noticed" }), h("span", { class: "aui-muted aui-small aui-grow", text: r.asOf ? "as of " + when(r.asOf) : "" }),
-          h("button", { class: "aui-link", type: "button", text: "↻ Re-read", onclick: function () { loadNoticed(true); } })));
-        if (!(r.items || []).length) return R.noticed.appendChild(h("p", { class: "aui-muted aui-small", text: "Nothing needs attention right now." }));
+        clear(T);
+        T.appendChild(h("div", { class: "aui-row aui-noticed-head" }, h("h3", { text: "What I noticed" }), h("span", { class: "aui-muted aui-small aui-grow", text: r.asOf ? "as of " + when(r.asOf) : "" }),
+          h("button", { class: "aui-link", type: "button", text: "↻ Re-read", onclick: function () { loadNoticed(true, T); } })));
+        if (!(r.items || []).length) return T.appendChild(h("p", { class: "aui-muted aui-small", text: "Nothing needs attention right now." }));
         var ul = h("ul", { class: "aui-list" });
         r.items.slice(0, 6).forEach(function (n) {
           ul.appendChild(h("li", { class: "aui-noticed-item aui-sev-" + (n.severity || "info") },
@@ -659,12 +677,16 @@
               n.ask ? h("button", { class: "aui-link", type: "button", text: "Ask →", onclick: function () { send(n.ask); } }) : null,
               n.fix ? h("button", { class: "aui-btn aui-sm aui-primary", type: "button", text: "Prepare fix →", onclick: function (e) {
                 var btn = e.target; btn.disabled = true;
-                api.post("/noticed/" + enc(n.id) + "/fix").then(function (res) { toast("Prepared — it's in Waiting for you.", "ok"); refreshWaiting(); if (res.proposal) { hideWelcome(); R.log.appendChild(h("div", { class: "aui-msg aui-agent" }, proposalCard(res.proposal, { onDecide: function (p, ok, card) { decideProposal(p, ok, card, false); } }))); scrollDown(); } })
+                api.post("/noticed/" + enc(n.id) + "/fix").then(function (res) {
+                  var ps = (res.proposals || []).concat(res.proposal && !(res.proposals || []).length ? [res.proposal] : []);
+                  toast(ps.length > 1 ? "Prepared " + ps.length + " changes — they're in Waiting for you." : "Prepared — it's in Waiting for you.", "ok"); refreshWaiting();
+                  if (ps.length) { if (target) closeDrawer(); hideWelcome(); var msg = h("div", { class: "aui-msg aui-agent" }); ps.forEach(function (pp) { msg.appendChild(proposalCard(pp, { onDecide: function (p, ok, card) { decideProposal(p, ok, card, false); } })); }); R.log.appendChild(msg); scrollDown(); }
+                })
                   .catch(fail).then(function () { btn.disabled = false; });
               } }) : null)));
         });
-        R.noticed.appendChild(ul);
-      }).catch(function (e) { clear(R.noticed).appendChild(h("p", { class: "aui-muted aui-small", text: e.message })); });
+        T.appendChild(ul);
+      }).catch(function (e) { clear(T).appendChild(h("p", { class: "aui-muted aui-small", text: e.message })); });
     }
     function hideWelcome() { R.welcome.hidden = true; }
     function scrollDown() { R.main.scrollTop = R.main.scrollHeight; }
@@ -691,7 +713,7 @@
           tbl));
       });
       if ((ans.links || []).length) box.appendChild(h("ul", { class: "aui-links" }, ans.links.map(function (l) { var u = safeUrl(l.url); return h("li", {}, u ? h("a", { href: u, text: l.label }) : l.label, l.status ? h("span", { class: "aui-badge", text: l.status }) : null); })));
-      if ((ans.chips || []).length) box.appendChild(h("div", { class: "aui-chips" }, ans.chips.map(function (c) { return h("button", { class: "aui-chip", type: "button", text: c, onclick: function () { send(c); } }); })));
+      if ((ans.chips || []).length) box.appendChild(h("div", { class: "aui-chips" }, ans.chips.map(function (c) { var label = typeof c === "string" ? c : c && c.label, say = typeof c === "string" ? c : c && (c.send || c.label); return label ? h("button", { class: "aui-chip", type: "button", text: String(label), onclick: function () { send(String(say)); } }) : null; })));
       if (ans.switchToAgent) box.appendChild(h("button", { class: "aui-btn aui-primary aui-sm", type: "button", text: "Switch to Agent mode and do it", onclick: function () { setMode("agent"); send(S.lastQuestion); } }));
       (proposals || []).forEach(function (p) { box.appendChild(proposalCard(p, { onDecide: function (pp, ok, card) { decideProposal(pp, ok, card, false); } })); });
       if (!S.readOnly && index != null) {
@@ -832,7 +854,30 @@
     var Rec = global.SpeechRecognition || global.webkitSpeechRecognition;
     var rec = null, holdTimer = null, held = false;
     function voiceState(s) { if (R.voiceState) { R.voiceState.textContent = s; R.voiceState.className = "aui-pill aui-voice-" + s.toLowerCase(); } }
+    var serverVoice = function () { return !!(S.boot && S.boot.voice && S.boot.voice.server); };
+    var mediaRec = null, audioEl = null;
+    function listenServer() {
+      if (mediaRec) { try { mediaRec.stop(); } catch (e) {} return; }
+      if (!global.navigator || !navigator.mediaDevices || !global.MediaRecorder) return toast("Voice input isn't available in this browser.", "error");
+      stopSpeaking();
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        var chunks = [];
+        mediaRec = new MediaRecorder(stream);
+        mediaRec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        mediaRec.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          mediaRec = null; S.listening = false; R.mic.classList.remove("aui-on");
+          if (!chunks.length) return voiceState("Idle");
+          voiceState("Thinking");
+          var fd = new FormData(); fd.append("audio", new Blob(chunks, { type: chunks[0].type || "audio/webm" }), "speech.webm"); fd.append("lang", R.speech.value);
+          api.blob("/voice/transcribe", fd).then(function (r) { return r.json(); }).then(function (d) { voiceState("Idle"); if (d && d.text && d.text.trim()) send(d.text.trim()); })
+            .catch(function (e) { voiceState("Idle"); fail(e); });
+        };
+        mediaRec.start(); S.listening = true; R.mic.classList.add("aui-on"); voiceState("Listening");
+      }).catch(function () { toast("Allow the microphone to talk to " + N() + ".", "error"); });
+    }
     function listen() {
+      if (serverVoice()) return listenServer();
       if (!Rec) return toast("Voice input needs Chrome or Edge.", "error");
       if (S.listening) return stopListening();
       stopSpeaking();
@@ -848,22 +893,31 @@
       rec.onerror = function () { S.listening = false; R.mic.classList.remove("aui-on"); voiceState("Idle"); };
       rec.start(); S.listening = true; R.mic.classList.add("aui-on"); voiceState("Listening");
     }
-    function stopListening() { if (rec) try { rec.stop(); } catch (e) {} }
+    function stopListening() { if (mediaRec) { try { mediaRec.stop(); } catch (e) {} return; } if (rec) try { rec.stop(); } catch (e) {} }
     function wireMic(btn) {
       btn.addEventListener("pointerdown", function () { held = false; holdTimer = setTimeout(function () { held = true; listen(); }, 400); });
       btn.addEventListener("pointerup", function () { clearTimeout(holdTimer); if (held) stopListening(); else listen(); });
       btn.addEventListener("pointerleave", function () { clearTimeout(holdTimer); if (held) stopListening(); });
     }
     function speak(text) {
-      if (!global.speechSynthesis) return voiceState("Idle");
       var plain = String(text).replace(/\*\*|`|\[([^\]]+)\]\([^)]+\)/g, "$1").slice(0, 1500);
+      if (serverVoice()) {
+        stopSpeaking(); S.speaking = true; voiceState("Speaking");
+        return api.blob("/voice/speak", { text: plain, lang: R.speech.value, rate: Number(R.rate.value) || 1 }).then(function (r) { return r.blob(); }).then(function (bl) {
+          if (!S.speaking) return;
+          var url = URL.createObjectURL(bl); audioEl = new Audio(url);
+          audioEl.onended = audioEl.onerror = function () { URL.revokeObjectURL(url); audioEl = null; S.speaking = false; voiceState("Idle"); };
+          return audioEl.play();
+        }).catch(function () { S.speaking = false; voiceState("Idle"); });
+      }
+      if (!global.speechSynthesis) return voiceState("Idle");
       var u = new SpeechSynthesisUtterance(plain);
       u.lang = R.speech.value; u.rate = Number(R.rate.value) || 1;
       u.onend = u.onerror = function () { S.speaking = false; voiceState("Idle"); };
       S.speaking = true; voiceState("Speaking");
       global.speechSynthesis.cancel(); global.speechSynthesis.speak(u);
     }
-    function stopSpeaking() { if (global.speechSynthesis && S.speaking) global.speechSynthesis.cancel(); S.speaking = false; voiceState("Idle"); }
+    function stopSpeaking() { if (audioEl) { try { audioEl.pause(); } catch (e) {} audioEl = null; } if (global.speechSynthesis && S.speaking) global.speechSynthesis.cancel(); S.speaking = false; voiceState("Idle"); }
     function onKey(e) {
       var t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       if (e.key === "Escape") { if (R.drawer) return closeDrawer(); stopListening(); stopSpeaking(); return; }
@@ -879,6 +933,7 @@
       clear(root);
       if (b.agent.color) root.style.setProperty("--aui-color", b.agent.color);
       root.appendChild(buildHeader());
+      if (b.notice && b.notice.text) root.appendChild(h("div", { class: "aui-notice aui-notice-" + (b.notice.tone === "warn" || b.notice.tone === "error" ? b.notice.tone : "info"), role: "status", text: String(b.notice.text) }));
       root.appendChild(h("div", { class: "aui-body" }, buildRail(), h("div", { class: "aui-center" }, buildMain(), buildComposer())));
       paintStatus(b.status); paintUsage(b.usage);
       loadHistory(); refreshWaiting(); refreshInbox(); refreshMissions(); refreshAutomations(); refreshActivity(); loadNoticed(false);
@@ -886,9 +941,17 @@
       var poll = setInterval(function () { if (!document.hidden) { refreshUsage(); refreshWaiting(); refreshInbox(); } }, 60000);
       var params = new URLSearchParams(location.search);
       if (params.get("chat")) openChat(params.get("chat"));
-      if (params.get("open") === "waiting") openWaiting();
+      var OPENERS = { waiting: function () { openWaiting(params.get("focus")); }, noticed: function () { openNoticed(false); }, inbox: openInbox, missions: openMissions, memory: openMemory, history: openHistory, activity: openActivity, automations: openAutomations };
+      var which = params.get("open");
+      if (which && OPENERS.hasOwnProperty(which) && (which !== "inbox" || (b.features || {}).inbox !== false) && (which !== "automations" || (b.features || {}).automations !== false)) OPENERS[which]();
+      if (params.get("talk") === "1" && R.talkSeg) { var tb = R.talkSeg.querySelector('[data-value="talk"]'); if (tb) tb.click(); }
+      // A link may only fill the box (?q=); sending is the person's choice. Page code may send with opts.ask.
+      if (params.get("q") && !opts.ask) { R.input.value = params.get("q").slice(0, (b.limits && b.limits.maxChars) || 4000); R.input.focus(); }
+      if (opts.ask) send(String(opts.ask));
       return {
         send: send, newChat: newChat, openChat: openChat, openWaiting: openWaiting,
+        listen: listen, openNoticed: openNoticed,
+        openInbox: openInbox, openMissions: openMissions, openMemory: openMemory, openHistory: openHistory, openActivity: openActivity, openAutomations: openAutomations,
         destroy: function () { clearInterval(poll); document.removeEventListener("keydown", onKey); stopSpeaking(); clear(root); },
       };
     }).catch(function (e) {
@@ -910,6 +973,12 @@
       panel = h("div", { class: "aui-slide" }, h("div", { class: "aui-slide-head" }, h("strong", { text: o.name || "Agent" }), h("a", { href: o.href, class: "aui-link", text: "Open full page" }), h("button", { class: "aui-icon", type: "button", "aria-label": "Close", text: "✕", onclick: function () { panel.remove(); panel = null; } })),
         h("iframe", { src: url, title: o.name || "Agent" }));
       document.body.appendChild(panel);
+    });
+    // o.key: a letter; Alt+<key> opens or closes the slide-over, Esc closes it.
+    var key = typeof o.key === "string" && /^[a-z]$/i.test(o.key) ? o.key.toLowerCase() : null;
+    document.addEventListener("keydown", function (e) {
+      if (key && e.altKey && !e.ctrlKey && !e.metaKey && e.code === "Key" + key.toUpperCase()) { e.preventDefault(); btn.click(); }
+      else if (e.key === "Escape" && panel) { panel.remove(); panel = null; }
     });
     document.body.appendChild(btn);
   }
