@@ -166,10 +166,15 @@ function slimDetails(a) {
   if (updatedAt) out.updatedAt = updatedAt;
   if (createdBy) out.createdBy = createdBy;
   if (updatedBy) out.updatedBy = updatedBy;
-  if (a.trigger) out.trigger = str(a.trigger, 60);
-  if (a.url && /^https?:\/\//i.test(String(a.url))) out.url = str(a.url, 500);
+  // Portals that predate these fields send their own names: triggers[], links.{portal}, executionCount.
+  const trigger = a.trigger || (Array.isArray(a.triggers) && a.triggers.length ? `event: ${a.triggers.slice(0, 5).join(", ")}` : "");
+  if (trigger) out.trigger = str(trigger, 120);
+  const links = a.links && typeof a.links === "object" ? Object.values(a.links) : [];
+  const url = [a.url, ...links].find((u) => typeof u === "string" && /^https?:\/\//i.test(u));
+  if (url) out.url = str(url, 500);
   if (a.lastError) out.lastError = str(a.lastError, 300);
-  for (const k of ["runCount", "failCount"]) if (Number.isFinite(Number(a[k])) && a[k] !== null && a[k] !== "") out[k] = Math.max(0, Math.trunc(Number(a[k])));
+  const counts = { runCount: a.runCount ?? a.executionCount, failCount: a.failCount };
+  for (const [k, v] of Object.entries(counts)) if (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) out[k] = Math.max(0, Math.trunc(Number(v)));
   // Anything else the portal wants an admin to see, as label → short text (bounded).
   if (a.details && typeof a.details === "object" && !Array.isArray(a.details)) {
     const d = {};
