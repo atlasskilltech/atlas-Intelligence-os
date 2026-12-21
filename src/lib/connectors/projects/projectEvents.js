@@ -136,6 +136,52 @@ function safeEqual(a, b) {
   return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
 }
 
+const isoOrNull = (v) => {
+  const n = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v == null ? "" : String(v));
+  return Number.isFinite(n) ? new Date(n).toISOString() : null;
+};
+
+/** A person as a portal reports it: { name, email } or "a@b.c" / "Name". Pure. */
+export function slimPerson(v) {
+  if (!v) return null;
+  if (typeof v === "string") {
+    const t = v.trim().slice(0, 200);
+    if (!t) return null;
+    return t.includes("@") ? { name: "", email: t.toLowerCase() } : { name: t.slice(0, 120), email: "" };
+  }
+  if (typeof v !== "object") return null;
+  const p = { name: str(v.name, 120), email: str(v.email, 200).toLowerCase() };
+  if (v.role) p.role = str(v.role, 40);
+  return p.name || p.email ? p : null;
+}
+
+/** Optional automation details a portal may add to its Agent object (kept only when sent). */
+function slimDetails(a) {
+  const out = {};
+  const createdAt = isoOrNull(a.createdAt ?? a.created_at);
+  const updatedAt = isoOrNull(a.updatedAt ?? a.updated_at);
+  const createdBy = slimPerson(a.createdBy ?? a.created_by);
+  const updatedBy = slimPerson(a.updatedBy ?? a.updated_by);
+  if (createdAt) out.createdAt = createdAt;
+  if (updatedAt) out.updatedAt = updatedAt;
+  if (createdBy) out.createdBy = createdBy;
+  if (updatedBy) out.updatedBy = updatedBy;
+  if (a.trigger) out.trigger = str(a.trigger, 60);
+  if (a.url && /^https?:\/\//i.test(String(a.url))) out.url = str(a.url, 500);
+  if (a.lastError) out.lastError = str(a.lastError, 300);
+  for (const k of ["runCount", "failCount"]) if (Number.isFinite(Number(a[k])) && a[k] !== null && a[k] !== "") out[k] = Math.max(0, Math.trunc(Number(a[k])));
+  // Anything else the portal wants an admin to see, as label → short text (bounded).
+  if (a.details && typeof a.details === "object" && !Array.isArray(a.details)) {
+    const d = {};
+    for (const [k, v] of Object.entries(a.details).slice(0, 20)) {
+      if (v == null || typeof v === "object") continue;
+      d[str(k, 60)] = str(v, 300);
+    }
+    if (Object.keys(d).length) out.details = d;
+  }
+  return out;
+}
+
 /** Keeps only what the page shows about an agent (the project's own object, bounded). */
 export function slimAgent(a) {
   if (!a || typeof a !== "object" || typeof a.id !== "string") return null;
@@ -157,7 +203,48 @@ export function slimAgent(a) {
     capabilities: a.capabilities && typeof a.capabilities === "object"
       ? Object.fromEntries(["activate", "deactivate", "run", "update", "delete"].map((k) => [k, !!a.capabilities[k]]))
       : {},
+    ...slimDetails(a),
   };
+}
+
+const MAX_DELETED = 200;
+const AGENT_CHANGES = new Set(["agent.created", "agent.updated", "agent.activated", "agent.deactivated", "agent.deleted"]);
+
+/**
+ * The automation history kept beside the mirror (pure, mutates `m`):
+ *   m.meta[id]    = { firstSeenAt, createdEventAt?, createdOrigin?, lastChangeAt?, lastChange?, lastOrigin?, changes, runsSeen, failedRuns }
+ *   m.deleted[id] = the agent as last known + { deletedAt, deletedVia: "event" | "snapshot" }
+ * so the Automations tab can show when IntelligenceOS first saw each one, its last
+ * change, and the ones a portal deleted (bounded to MAX_DELETED, newest kept).
+ */
+export function trackAgents(m, prevAgents, { event, at, origin = "", agent = null, run = null } = {}) {
+  m.meta = { ...(m.meta || {}) };
+  m.deleted = { ...(m.deleted || {}) };
+  const note = (id) => (m.meta[id] = { changes: 0, runsSeen: 0, failedRuns: 0, ...(m.meta[id] || { firstSeenAt: at }) });
+  if (event === "agents.snapshot" || event === "pull") {
+    for (const [id, old] of Object.entries(prevAgents || {})) {
+      if (!m.agents[id]) m.deleted[id] = { ...old, deletedAt: at, deletedVia: "snapshot" };
+    }
+    for (const id of Object.keys(m.agents)) {
+      note(id);
+      delete m.deleted[id];
+    }
+  } else if (agent && AGENT_CHANGES.has(event)) {
+    const x = note(agent.id);
+    if (event === "agent.created") Object.assign(x, { createdEventAt: at, createdOrigin: origin || null });
+    Object.assign(x, { lastChangeAt: at, lastChange: event, lastOrigin: origin || null, changes: x.changes + 1 });
+    if (event === "agent.deleted") m.deleted[agent.id] = { ...(prevAgents?.[agent.id] || agent), deletedAt: at, deletedVia: "event" };
+    else delete m.deleted[agent.id];
+  } else if (agent && event === "agent.run.completed") {
+    const x = note(agent.id);
+    x.runsSeen += 1;
+    if (run && /fail|error/i.test(String(run.status || ""))) x.failedRuns += 1;
+    delete m.deleted[agent.id];
+  }
+  const del = Object.entries(m.deleted).sort((a, b) => String(b[1].deletedAt).localeCompare(String(a[1].deletedAt)));
+  m.deleted = Object.fromEntries(del.slice(0, MAX_DELETED));
+  for (const id of Object.keys(m.meta)) if (!m.agents[id] && !m.deleted[id]) delete m.meta[id];
+  return m;
 }
 
 /**
@@ -174,10 +261,13 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
     runs: [...(mirror?.runs || [])],
     log: [...(mirror?.log || [])],
     deliveries: [...(mirror?.deliveries || [])],
+    ...(mirror?.meta ? { meta: mirror.meta } : {}),
+    ...(mirror?.deleted ? { deleted: mirror.deleted } : {}),
     policy: mirror?.policy ?? null,
     lastEventAt: mirror?.lastEventAt || null,
     syncedAt: mirror?.syncedAt || null,
   };
+  const prevAgents = mirror?.agents || {};
   const event = str(payload.event, 60);
   const data = payload.data && typeof payload.data === "object" ? payload.data : {};
   const agent = slimAgent(data.agent);
@@ -235,6 +325,9 @@ export function applyEvent(mirror, payload, { baseUrl = null } = {}) {
   }
   if (Object.keys(m.agents).length > MAX_AGENTS) {
     m.agents = Object.fromEntries(Object.entries(m.agents).slice(-MAX_AGENTS));
+  }
+  if (AGENT_CHANGES.has(event) || event === "agent.run.completed" || (event === "agents.snapshot" && Array.isArray(data.agents))) {
+    trackAgents(m, prevAgents, { event, at: isoOrNull(payload.occurredAt) || now(), origin: str(payload.origin, 20), agent, run: data.run });
   }
   // Activity has its own ring; keeping it out of the change log stops it pushing agent changes out.
   if (event !== "agent.activity" && event !== "email.sent") m.log.unshift({ at: now(), event, origin: str(payload.origin, 20), agentId: agent?.id || null, agentName: agent?.name || null });
@@ -372,7 +465,9 @@ export async function refreshMirror(actor, projectId) {
       const s = slimAgent(a);
       if (s) agents[s.id] = s;
     }
-    all[projectId] = { ...cur, agents, syncedAt: now() };
+    const next = { ...cur, agents, syncedAt: now() };
+    trackAgents(next, cur.agents || {}, { event: "pull", at: next.syncedAt });
+    all[projectId] = next;
     return { value: { projects: all }, result: null };
   });
   return getMirror(projectId);
