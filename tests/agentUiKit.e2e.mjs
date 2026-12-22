@@ -382,3 +382,52 @@ test("v1.3: one menu bar opens each section as its own page; ?open= deep-links; 
   assert.deepEqual(deep.errors, []);
   await deep.page.close();
 });
+
+// ---------------- v1.4
+test("v1.4: with features.pages every section has its own address (/workflows, /missions …)", async () => {
+  state.bootExtra = { features: { inbox: true, automations: true, report: true, allUsers: true, rebuildMemory: true, orgMemory: true, pages: true } };
+  const { page, errors } = await open("/automations", undefined, ".aui-page h2");
+  await page.waitForSelector(".aui-page h2 >> text=Workflows");
+  assert.equal(await page.getAttribute(".aui-nav [data-nav=missions]", "href"), "/missions");
+  assert.equal(await page.getAttribute(".aui-nav [data-nav=chat]", "href"), "/");
+  await page.click(".aui-nav [data-nav=missions]");
+  await page.waitForSelector(".aui-page h2 >> text=Missions");
+  assert.equal(new URL(page.url()).pathname, "/missions");
+  await page.click(".aui-nav [data-nav=automations]");
+  assert.equal(new URL(page.url()).pathname, "/workflows");
+  await page.reload();
+  await page.waitForSelector(".aui-page h2 >> text=Workflows");
+  await page.click(".aui-page >> text=← Back to chat");
+  assert.equal(new URL(page.url()).pathname, "/");
+  assert.deepEqual(errors, []);
+  state.bootExtra = {};
+  await page.close();
+});
+
+// ---------------- v1.5
+test("v1.5: ＋ New workflow prepares a draft right on the Workflows page; every section has search / filter / sort", async () => {
+  const { page, errors } = await open("/?open=automations", undefined, ".aui-page h2");
+  await page.waitForSelector(".aui-page .aui-tools");
+  await page.fill(".aui-page .aui-tools-q", "zzz-no-such");
+  await page.waitForSelector(".aui-page >> text=Nothing matches the search or filter.");
+  await page.fill(".aui-page .aui-tools-q", "");
+  await page.click(".aui-page >> text=＋ New workflow");
+  await page.fill(".aui-page input[aria-label=Name]", "Interview reminder");
+  await page.fill(".aui-page textarea", "Email the student 24 hours before");
+  await page.click(".aui-page >> text=Prepare draft");
+  await page.waitForSelector(".aui-page .aui-proposal >> text=Draft workflow: Interview reminder");
+  assert.equal(await page.isVisible(".aui-composer"), false, "stays on the page, not the chat");
+  for (const id of ["waiting", "inbox", "missions", "activity", "history"]) {
+    await page.click(`.aui-nav [data-nav=${id}]`);
+    await page.waitForSelector(".aui-page .aui-tools");
+  }
+  await page.click(".aui-nav [data-nav=missions]");
+  await page.waitForSelector(".aui-page .aui-mission");
+  await page.click(".aui-page .aui-tools >> text=On");
+  await page.waitForSelector(".aui-page >> text=Nothing matches the search or filter.");
+  await page.click(".aui-page .aui-tools >> text=All");
+  await page.click(".aui-nav [data-nav=memory]");
+  await page.waitForSelector(".aui-page input[aria-label='Search memory']");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
