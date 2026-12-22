@@ -205,3 +205,13 @@ DRAFT (switched off) and the proposal is shown on the same page to approve. Each
 for" item has **Make this a workflow**, which opens the same form filled in. A portal can take the form
 directly with `boot.features.createWorkflow` (POST `/automations`), and can link its own builder with
 `boot.links.workflows`.
+
+### One "describe it" box, and "only when something new" (kit 1.6.0)
+
+- **＋ New workflow** is one box: the person describes it in a few simple words; the agent works out the
+  name, the trigger (event, or a schedule that scans for it), the conditions, who is told and the
+  wording, and prepares a DRAFT to approve on the same page.
+- **Only act / send when something new is found** is on by default, on the New workflow form and on the
+  mission form (`onlyWhenAlert` in POST / PATCH `/missions`). A run that finds nothing new does
+  nothing and sends nothing — no "nothing found" report. Each portal honours `onlyWhenAlert` when a
+  mission runs, and serves it back on the mission (`onlyWhenAlert`).

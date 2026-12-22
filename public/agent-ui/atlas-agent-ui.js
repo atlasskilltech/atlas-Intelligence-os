@@ -5,7 +5,7 @@
  */
 (function (global) {
   "use strict";
-  var VERSION = "1.5.0";
+  var VERSION = "1.6.0";
   // The section addresses every portal serves (boot.features.pages): <agent page>/<slug>.
   var ID_TO_SLUG = { waiting: "waiting", inbox: "inbox", missions: "missions", automations: "workflows", activity: "activity", history: "history", memory: "memory", noticed: "noticed", catalogue: "capabilities" };
   var SLUG_TO_ID = { waiting: "waiting", inbox: "inbox", missions: "missions", workflows: "automations", automations: "automations", activity: "activity", history: "history", memory: "memory", noticed: "noticed", capabilities: "catalogue", catalogue: "catalogue" };
@@ -638,7 +638,7 @@
     function missionRow(m, full) {
       var row = h("li", { class: "aui-item aui-mission" },
         h("div", { class: "aui-row" }, h("span", { class: "aui-pill" + (m.on ? " aui-ok" : ""), text: m.on ? "On" : "Off" }), h("strong", { text: m.name })),
-        h("div", { class: "aui-muted aui-small", text: [m.scheduleText || m.schedule, m.mayPrepare ? "may prepare changes" : "reports only", m.nextAt && m.on ? "next " + when(m.nextAt) : "", m.lastRun && m.lastRun.at ? "last " + when(m.lastRun.at) + (m.lastRun.status ? " (" + m.lastRun.status + ")" : "") : ""].filter(Boolean).join(" · ") }),
+        h("div", { class: "aui-muted aui-small", text: [m.scheduleText || m.schedule, m.mayPrepare ? "may prepare changes" : "reports only", m.onlyWhenAlert ? "only when something new" : m.onlyWhenAlert === false ? "sends every run" : "", m.nextAt && m.on ? "next " + when(m.nextAt) : "", m.lastRun && m.lastRun.at ? "last " + when(m.lastRun.at) + (m.lastRun.status ? " (" + m.lastRun.status + ")" : "") : ""].filter(Boolean).join(" · ") }),
         full && m.lastRun && m.lastRun.summary ? h("div", { class: "aui-small aui-md" }, md(m.lastRun.summary)) : null,
         h("div", { class: "aui-row aui-small" },
           h("button", { class: "aui-btn aui-sm", type: "button", text: "Run now", onclick: function (e) { var b = e.target; b.disabled = true; api.post("/missions/" + enc(m.id) + "/run").then(function (r) { toast((r.result && r.result.summary) || "“" + m.name + "” ran.", "ok"); refreshMissions(); refreshInbox(); refreshWaiting(); refreshActivity(); }).catch(fail).then(function () { b.disabled = false; }); } }),
@@ -702,15 +702,17 @@
         var sched = h("select", { class: "aui-input", "aria-label": "When" }, list.map(function (s) { return h("option", { value: s[0], text: s[1], selected: s[0] === cur ? true : null }); }));
         if (m && !list.some(function (s) { return s[0] === cur; })) sched.appendChild(h("option", { value: cur, text: m.scheduleText || cur, selected: true }));
         var may = h("input", { type: "checkbox", checked: m && m.mayPrepare ? true : null });
+        var quiet = h("input", { type: "checkbox", checked: !m || m.onlyWhenAlert !== false ? true : null });
         body.appendChild(h("div", { class: "aui-stack" },
           h("label", { class: "aui-label", text: "Name" }), name,
           h("label", { class: "aui-label", text: "What should " + N() + " do?" }), prompt,
           h("label", { class: "aui-label", text: "When (India time)" }), sched,
           h("label", { class: "aui-check" }, may, " May prepare changes (they wait in Waiting for you)"),
+          h("label", { class: "aui-check" }, quiet, " Only send when something new is found (a run that finds nothing sends nothing)"),
           h("div", { class: "aui-row aui-end" },
             h("button", { class: "aui-btn", type: "button", text: "Cancel", onclick: openMissions }),
             h("button", { class: "aui-btn aui-primary", type: "button", text: "Save", onclick: function () {
-              var data = { name: name.value.trim(), prompt: prompt.value.trim(), schedule: sched.value, mayPrepare: may.checked };
+              var data = { name: name.value.trim(), prompt: prompt.value.trim(), schedule: sched.value, mayPrepare: may.checked, onlyWhenAlert: quiet.checked };
               if (!data.name || !data.prompt) return toast("Give it a name and say what it should do.", "error");
               (m ? api.patch("/missions/" + enc(m.id), data) : api.post("/missions", data)).then(function () { toast("Saved.", "ok"); refreshMissions(); openMissions(); }).catch(fail);
             } }))));
@@ -754,7 +756,7 @@
           if ((r.advice || []).length) {
             body.appendChild(h("h4", { text: "What your data calls for" }));
             var al = h("ul", { class: "aui-list" });
-            r.advice.forEach(function (a) { al.appendChild(h("li", { class: "aui-item" }, h("strong", { text: a.title }), a.text ? h("div", { class: "aui-muted aui-small", text: a.text }) : null, a.prompt ? h("div", { class: "aui-row aui-small" }, h("button", { class: "aui-btn aui-sm aui-primary", type: "button", text: "Make this a workflow", onclick: function () { workflowForm({ name: a.title, steps: a.prompt }); } }), h("button", { class: "aui-btn aui-sm", type: "button", text: "Ask " + N(), onclick: function () { closeDrawer(); send(a.prompt); } })) : null)); });
+            r.advice.forEach(function (a) { al.appendChild(h("li", { class: "aui-item" }, h("strong", { text: a.title }), a.text ? h("div", { class: "aui-muted aui-small", text: a.text }) : null, a.prompt ? h("div", { class: "aui-row aui-small" }, h("button", { class: "aui-btn aui-sm aui-primary", type: "button", text: "Make this a workflow", onclick: function () { workflowForm({ steps: a.title + ". " + a.prompt }); } }), h("button", { class: "aui-btn aui-sm", type: "button", text: "Ask " + N(), onclick: function () { closeDrawer(); send(a.prompt); } })) : null)); });
             body.appendChild(al);
           }
         }).catch(function (e) { emptyLine(list, e.message); });
@@ -767,33 +769,35 @@
     function workflowForm(pre) {
       pre = pre || {};
       drawer("New workflow", function (body) {
-        var name = h("input", { class: "aui-input", maxlength: 120, "aria-label": "Name", placeholder: "e.g. Interview reminder", value: pre.name || "" });
-        var when = h("input", { class: "aui-input", maxlength: 300, "aria-label": "When should it run?", placeholder: "e.g. When an interview is scheduled · Every Monday at 9 am" });
-        var what = h("textarea", { class: "aui-input", rows: 4, maxlength: 3000, "aria-label": "What should it do?", placeholder: "e.g. Email the student 24 hours before, copy the placement officer" });
+        var what = h("textarea", { class: "aui-input", rows: 6, maxlength: 3000, "aria-label": "Describe the workflow", placeholder: "In a few simple words, e.g. “When a POC is assigned for a test or mock interview, tell the student and copy Sagar” or “Every morning, remind counsellors about leads nobody opened”" });
         what.value = pre.steps || "";
+        var quiet = h("input", { type: "checkbox", checked: true });
         var out = h("div", { class: "aui-stack" });
         var save = h("button", { class: "aui-btn aui-primary", type: "button", text: "Prepare draft", onclick: function () {
-          var d = { name: name.value.trim(), trigger: when.value.trim(), steps: what.value.trim() };
-          if (!d.name || !d.steps) return toast("Give it a name and say what it should do.", "error");
-          save.disabled = true; clear(out).appendChild(h("p", { class: "aui-muted", text: N() + " is preparing the draft…" }));
-          var req = (S.boot.features || {}).createWorkflow ? api.post("/automations", d) : api.post("/ask", { message: "Create a DRAFT workflow (switched off until approved). Name: " + d.name + ". When it runs: " + (d.trigger || "you decide") + ". What it does: " + d.steps, mode: "agent", act: "ask", replyLang: "auto" });
+          var d = { description: what.value.trim(), onlyWhenAlert: quiet.checked };
+          if (!d.description) return toast("Say in your own words what it should do.", "error");
+          save.disabled = true; clear(out).appendChild(h("p", { class: "aui-muted", text: N() + " is working it out and preparing the draft…" }));
+          var msg = "Create a DRAFT workflow (switched off until approved) from my description below. Work out everything yourself from what you know of " + (S.boot.agent.portal || "the portal") +
+            ": a clear name, what triggers it (an event, or a schedule that scans for it), the exact conditions, the records it looks at, who is told or what is changed, and the wording. " +
+            (d.onlyWhenAlert ? "It must act ONLY when it finds something new that matches since its last run: a run that finds nothing does nothing and sends nothing (no 'nothing found' report). " : "") +
+            "If something important is unclear, make the sensible choice and say what you assumed. Description: " + d.description;
+          var req = (S.boot.features || {}).createWorkflow ? api.post("/automations", d) : api.post("/ask", { message: msg, mode: "agent", act: "ask", replyLang: "auto" });
           req.then(function (r) {
             clear(out);
             if (r.answer && r.answer.text) out.appendChild(h("div", { class: "aui-md aui-small" }, md(r.answer.text)));
-            (r.proposals || []).forEach(function (pp) { out.appendChild(proposalCard(pp, { approveLabel: "Approve", rejectLabel: "Say no", onDecide: function (p, ok, card) { decideProposal(p, ok, card, false); if (ok) setTimeout(refreshAutomations, 800); } })); });
+            (r.proposals || []).forEach(function (pp) { out.appendChild(proposalCard(pp, { approveLabel: "Approve", rejectLabel: "Say no", onDecide: function (p, ok, card) { decideProposal(p, ok, card, false); if (ok) setTimeout(function () { refreshAutomations(); refreshMissions(); }, 800); } })); });
             if (r.item || r.automation) { toast("Draft saved.", "ok"); refreshAutomations(); }
             if (!(r.proposals || []).length && !r.item && !r.automation && !(r.answer && r.answer.text)) out.appendChild(h("p", { class: "aui-muted", text: "Done." }));
             refreshWaiting(); refreshActivity();
           }).catch(function (e) { clear(out).appendChild(h("p", { class: "aui-error", text: e.message })); }).then(function () { save.disabled = false; });
         } });
         body.appendChild(h("div", { class: "aui-stack" },
-          h("p", { class: "aui-muted aui-small", text: "Describe it in your own words. " + N() + " prepares a draft (switched off) and shows it here — nothing is created until you approve it." }),
-          h("label", { class: "aui-label", text: "Name" }), name,
-          h("label", { class: "aui-label", text: "When should it run?" }), when,
-          h("label", { class: "aui-label", text: "What should it do?" }), what,
+          h("p", { class: "aui-muted aui-small", text: "Describe it in a few simple words. " + N() + " works out the trigger, the conditions, who is told and the wording, prepares a draft (switched off) and shows it here — nothing is created until you approve it." }),
+          h("label", { class: "aui-label", text: "What should happen?" }), what,
+          h("label", { class: "aui-check" }, quiet, " Only act when something new is found (a run that finds nothing sends nothing)"),
           h("div", { class: "aui-row aui-end" }, h("button", { class: "aui-btn", type: "button", text: "Cancel", onclick: openAutomations }), save),
           out));
-        name.focus();
+        what.focus();
       }, "automations");
     }
 
