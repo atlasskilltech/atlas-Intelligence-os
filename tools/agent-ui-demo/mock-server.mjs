@@ -34,7 +34,7 @@ export function createState() {
     inbox: [{ id: "i1", title: "Daily analysis — 21 Dec", text: "**3 things** need attention:\n- 14776 leads unopened\n- Zollege down 73%", at: iso(now - 7200_000), read: false }],
     missions: [{ id: "m1", name: "AILA hourly watcher", prompt: "Watch for problems", schedule: "hourly", scheduleText: "Every hour at :20 · alerts only", on: false, mayPrepare: false, nextAt: null, lastRun: { at: iso(now - 3600_000), status: "ok", summary: "All clear." }, canEdit: true }],
     templates: [{ id: "t1", name: "Untouched leads by counsellor", text: "Every morning at 9" }],
-    automations: { active: 29, total: 32, items: [{ id: "a1", name: "Welcome WhatsApp on new lead", on: true, trigger: "New lead" }], advice: [{ title: "Follow up leads idle 3 days", text: "1,240 leads would qualify", prompt: "Draft a workflow to follow up leads idle 3 days" }] },
+    automations: { active: 29, total: 32, items: [{ id: "a1", name: "Welcome WhatsApp on new lead", on: true, trigger: "New lead", canToggle: true }, { id: "a2", name: "Portal sync (read only)", on: true, trigger: "Every 15 minutes" }], advice: [{ title: "Follow up leads idle 3 days", text: "1,240 leads would qualify", prompt: "Draft a workflow to follow up leads idle 3 days" }] },
     activity: [{ id: "x1", title: "Ran AILA daily analysis", status: "done", at: iso(now - 4000_000) }, { id: "x2", title: "Send WhatsApp to 12 leads", status: "failed", at: iso(now - 9000_000) }],
     memory: { me: [{ id: "k1", text: "I handle the Mumbai region." }], org: [{ id: "k2", text: "Never message leads after 9 pm." }], data: { asOf: iso(now - 3 * 3600_000), canRebuild: true } },
     noticed: [
@@ -195,6 +195,13 @@ export function createServer(state = createState()) {
       if (m[2] === "on" || m[2] === "off") { mi.on = m[2] === "on"; return send(res, 200, { mission: mi }); }
       if (M === "PATCH") { Object.assign(mi, body); return send(res, 200, { mission: mi }); }
       if (M === "DELETE") { S.missions = S.missions.filter((x) => x !== mi); return send(res, 200, { ok: true }); }
+    }
+    if ((m = /^\/automations\/([^/]+)\/(on|off)$/.exec(r)) && M === "POST") {
+      const it = (S.automations.items || []).find((x) => x.id === decodeURIComponent(m[1]));
+      if (!it) return send(res, 404, { error: "No such workflow." });
+      if (!it.canToggle) return send(res, 403, { error: "You can't switch this one here." });
+      it.on = m[2] === "on"; S.automations.active = S.automations.items.filter((x) => x.on).length;
+      return send(res, 200, { item: it });
     }
     if (r === "/automations") return send(res, 200, S.automations);
     if (r === "/activity") {
