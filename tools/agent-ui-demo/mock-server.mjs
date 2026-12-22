@@ -132,7 +132,7 @@ export function createServer(state = createState()) {
           ? { text: "That changes data, so it needs Agent mode.", switchToAgent: true }
           : { text: `You asked: ${q}${body.files && body.files.length ? `\n\nI read ${body.files.length} file(s): ${body.files.join(", ")}` : ""}`, links: [{ label: "Lead Manager", url: "/leads", status: "Open" }] };
       const proposals = body.mode === "agent" && /reassign/i.test(q) ? [S.proposalFor(`p${++S.seq}`, { agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })]
-        : body.mode === "agent" && /DRAFT workflow/.test(q) ? [S.proposalFor(`p${++S.seq}`, { title: "Draft workflow: " + (q.match(/Name: ([^.]+)/) || [])[1], category: "workflow", count: 1, agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })] : [];
+        : body.mode === "agent" && /DRAFT workflow/.test(q) ? [S.proposalFor(`p${++S.seq}`, { title: "Draft workflow: " + q.split("Description: ").pop().slice(0, 60), category: "workflow", count: 1, agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })] : [];
       proposals.forEach((x) => S.waiting.unshift(x));
       chat.messages.push({ role: "user", text: q }, { role: "agent", answer, proposals });
       chat.count = chat.messages.length;

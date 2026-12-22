@@ -139,7 +139,7 @@ test("Missions: create from the form, run now, pause", async () => {
   await page.click(".aui-page >> text=Save");
   await page.waitForSelector(".aui-page >> text=Morning untouched leads");
   const created = calls(/\/ui\/missions$/, "POST").at(-1).body;
-  assert.deepEqual(created, { name: "Morning untouched leads", prompt: "List leads untouched for 24 h by counsellor", schedule: "weekdays 09:00", mayPrepare: true });
+  assert.deepEqual(created, { name: "Morning untouched leads", prompt: "List leads untouched for 24 h by counsellor", schedule: "weekdays 09:00", mayPrepare: true, onlyWhenAlert: true });
   const row = page.locator(".aui-page .aui-mission", { hasText: "Morning untouched leads" });
   await row.locator("text=Run now").click();
   await page.waitForSelector(".aui-toast >> text=ran: all clear");
@@ -412,10 +412,12 @@ test("v1.5: ＋ New workflow prepares a draft right on the Workflows page; every
   await page.waitForSelector(".aui-page >> text=Nothing matches the search or filter.");
   await page.fill(".aui-page .aui-tools-q", "");
   await page.click(".aui-page >> text=＋ New workflow");
-  await page.fill(".aui-page input[aria-label=Name]", "Interview reminder");
-  await page.fill(".aui-page textarea", "Email the student 24 hours before");
+  await page.fill(".aui-page textarea[aria-label='Describe the workflow']", "Remind the student a day before an interview");
+  assert.equal(await page.isChecked(".aui-page .aui-check input"), true, "only when something new: on by default");
   await page.click(".aui-page >> text=Prepare draft");
-  await page.waitForSelector(".aui-page .aui-proposal >> text=Draft workflow: Interview reminder");
+  await page.waitForSelector(".aui-page .aui-proposal");
+  const sent = state.log.filter((c) => c.path === "/ui/ask").pop();
+  assert.match(JSON.stringify(sent), /ONLY when it finds something new/);
   assert.equal(await page.isVisible(".aui-composer"), false, "stays on the page, not the chat");
   for (const id of ["waiting", "inbox", "missions", "activity", "history"]) {
     await page.click(`.aui-nav [data-nav=${id}]`);
@@ -423,9 +425,12 @@ test("v1.5: ＋ New workflow prepares a draft right on the Workflows page; every
   }
   await page.click(".aui-nav [data-nav=missions]");
   await page.waitForSelector(".aui-page .aui-mission");
-  await page.click(".aui-page .aui-tools >> text=On");
+  await page.click(".aui-page .aui-tools >> text=\"Off\"");
+  await page.waitForSelector(".aui-page .aui-mission >> text=AILA hourly watcher");
+  await page.fill(".aui-page .aui-tools-q", "zzz");
   await page.waitForSelector(".aui-page >> text=Nothing matches the search or filter.");
-  await page.click(".aui-page .aui-tools >> text=All");
+  await page.fill(".aui-page .aui-tools-q", "");
+  await page.click(".aui-page .aui-tools >> text=\"All\"");
   await page.click(".aui-nav [data-nav=memory]");
   await page.waitForSelector(".aui-page input[aria-label='Search memory']");
   assert.deepEqual(errors, []);
