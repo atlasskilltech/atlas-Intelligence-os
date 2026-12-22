@@ -188,3 +188,20 @@ Every agent page has ONE menu bar under the header, the same items in the same o
   workflows are at `<KAIRO agent page>?open=automations`.
 - The left rail keeps only **History** (recent chats), hidden or shown with ☰.
 - The header keeps only New chat, Re-read, Connect AI tools and Settings.
+
+### Section addresses (kit 1.4.0)
+
+A portal that sets `boot.features.pages: true` serves every section at its own path, and the kit uses
+those paths for the menu: `<agent page>/waiting`, `/inbox`, `/missions`, `/workflows` (`/automations`
+also works), `/activity`, `/history`, `/memory`, `/noticed`, `/capabilities`. Without the flag the
+section rides in `?open=<id>`.
+
+### Search, filter, sort and ＋ New workflow (kit 1.5.0)
+
+Every section page carries the same bar: a search box, a filter (e.g. On / Off, Unread, status, kind of
+change) and a sort (newest, oldest, name, next run …). The choice is remembered per section.
+The Workflows page has **＋ New workflow**: name, when it runs, what it does → the agent prepares a
+DRAFT (switched off) and the proposal is shown on the same page to approve. Each "What your data calls
+for" item has **Make this a workflow**, which opens the same form filled in. A portal can take the form
+directly with `boot.features.createWorkflow` (POST `/automations`), and can link its own builder with
+`boot.links.workflows`.

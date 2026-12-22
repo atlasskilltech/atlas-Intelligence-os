@@ -102,7 +102,8 @@ export function createServer(state = createState()) {
     S.log.push({ method: req.method, path: p, query: Object.fromEntries(url.searchParams), body, csrf: req.headers["x-csrf-token"] || null, xrw: req.headers["x-requested-with"] || null });
 
     // static
-    if (p === "/") return send(res, 200, await readFile(path.join(here, "index.html"), "utf8"), "text/html; charset=utf-8");
+    // The agent page and each section's own address (features.pages).
+    if (p === "/" || /^\/(waiting|inbox|missions|workflows|automations|activity|history|memory|noticed|capabilities)\/?$/.test(p)) return send(res, 200, await readFile(path.join(here, "index.html"), "utf8"), "text/html; charset=utf-8");
     if (p === "/other.html") return send(res, 200, await readFile(path.join(here, "other.html"), "utf8"), "text/html; charset=utf-8");
     if (p === "/portal.html") return send(res, 200, await readFile(path.join(here, "portal.html"), "utf8"), "text/html; charset=utf-8");
     if (p === "/agent-ui/atlas-agent-ui.js") return send(res, 200, await readFile(path.join(kitDir, "atlas-agent-ui.js"), "utf8"), "text/javascript");
@@ -130,7 +131,8 @@ export function createServer(state = createState()) {
         : body.mode === "chat" && /reassign|move|email/i.test(q)
           ? { text: "That changes data, so it needs Agent mode.", switchToAgent: true }
           : { text: `You asked: ${q}${body.files && body.files.length ? `\n\nI read ${body.files.length} file(s): ${body.files.join(", ")}` : ""}`, links: [{ label: "Lead Manager", url: "/leads", status: "Open" }] };
-      const proposals = body.mode === "agent" && /reassign/i.test(q) ? [S.proposalFor(`p${++S.seq}`, { agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })] : [];
+      const proposals = body.mode === "agent" && /reassign/i.test(q) ? [S.proposalFor(`p${++S.seq}`, { agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })]
+        : body.mode === "agent" && /DRAFT workflow/.test(q) ? [S.proposalFor(`p${++S.seq}`, { title: "Draft workflow: " + (q.match(/Name: ([^.]+)/) || [])[1], category: "workflow", count: 1, agentOriginated: false, origin: "chat", requestedBy: { name: "Prasun Pakhira" } })] : [];
       proposals.forEach((x) => S.waiting.unshift(x));
       chat.messages.push({ role: "user", text: q }, { role: "agent", answer, proposals });
       chat.count = chat.messages.length;
