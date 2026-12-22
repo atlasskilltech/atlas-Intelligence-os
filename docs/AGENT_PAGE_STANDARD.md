@@ -215,3 +215,9 @@ directly with `boot.features.createWorkflow` (POST `/automations`), and can link
   mission form (`onlyWhenAlert` in POST / PATCH `/missions`). A run that finds nothing new does
   nothing and sends nothing — no "nothing found" report. Each portal honours `onlyWhenAlert` when a
   mission runs, and serves it back on the mission (`onlyWhenAlert`).
+- **On / off from the Workflows list (kit 1.7).** A workflow item the portal marks `canToggle: true`
+  gets a **Switch on / Switch off** button. The kit POSTs `/automations/:id/on` or `/off` (the item's
+  own `id`, URL-encoded) and expects `{ item: { on } }` back; an error answer is shown as a toast. The
+  portal sets `canToggle` only for items this person may switch, using the same permission as the
+  thing behind the item (a mission's on/off, a rule's switch). Items without it keep the On / Off pill
+  and the Open link only.

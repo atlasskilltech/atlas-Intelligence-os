@@ -436,3 +436,19 @@ test("v1.5: ＋ New workflow prepares a draft right on the Workflows page; every
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+// ---------------- v1.7
+test("v1.7: a workflow the portal marks canToggle is switched on / off right on the Workflows page", async () => {
+  const { page, errors } = await open("/?open=automations", undefined, ".aui-page h2");
+  await page.waitForSelector(".aui-page >> text=Welcome WhatsApp on new lead");
+  assert.equal(await page.locator(".aui-page button[aria-label='Switch off Portal sync (read only)']").count(), 0, "no switch without canToggle");
+  await page.click(".aui-page button[aria-label='Switch off Welcome WhatsApp on new lead']");
+  await page.waitForSelector(".aui-page button[aria-label='Switch on Welcome WhatsApp on new lead']");
+  const sent = state.log.filter((c) => /\/ui\/automations\/a1\/off$/.test(c.path)).pop();
+  assert.ok(sent, "posted /automations/a1/off");
+  await page.waitForSelector(".aui-page >> text=1 of 2 automations are on.");
+  await page.click(".aui-page button[aria-label='Switch on Welcome WhatsApp on new lead']");
+  await page.waitForSelector(".aui-page button[aria-label='Switch off Welcome WhatsApp on new lead']");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
