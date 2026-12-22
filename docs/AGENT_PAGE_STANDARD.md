@@ -71,7 +71,7 @@ this workspace). The gap table is at the end.
 | L2 | **Waiting for you** (count) → drawer *Waiting / Decided* | Shows what this person may decide (owner/backup see agent-made items). Each card: why, before → after, count, reaches outside staff?, can be undone?, Approve / Reject with note. Same items as IntelligenceOS → Approvals. |
 | L3 | **Inbox** (count) | Mission reports and messages for the agent; *To do / Done / Everything*; mark read. |
 | L4 | **Missions** + New | Templates/library, schedule (IST), On/Off, Run now, Edit, Copy, Log, Delete; "May prepare changes" switch per mission (prepared changes go to Waiting for you). "Weekdays" = Mon–Fri everywhere. |
-| L5 | **Runs by itself** `n/m` | The portal's automations/workflows the agent created or advises on: Active / Inactive, Preview, advice "What your data calls for". |
+| L5 | **Workflows** `n/m` | The portal's automations/workflows the agent created or advises on: Active / Inactive, Preview, advice "What your data calls for". |
 | L6 | **What `<NAME>` did** | Status tiles Done / Waiting / Did not work / Said no; search; Refresh; admins "Show everyone". |
 | L7 | **What I remember** | About you · Org rules (admins) · Teach · Forget; "My memory of the `<portal>` data · as of …". |
 
@@ -138,7 +138,7 @@ Building this nine times by hand will drift again. Instead:
 | L2 Waiting for you | ✅ | ✅ | ✅ | 🟡 | ✅ | 🟡 | 🟡 owner can't see | 🟡 | 🟡 |
 | L3 Inbox | ❌ | ✅ | ❌ | ❌ | ❌ | 🟡 | ✅ | 🟡 | ❌ |
 | L4 Missions | ✅ | 🟡 "Workflows" | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 chat only | 🟡 no + New |
-| L5 Runs by itself n/m | 🟡 | ✅ | ❌ | 🟡 | 🟡 | ❌ | 🟡 | 🟡 settings | 🟡 |
+| L5 Workflows n/m | 🟡 | ✅ | ❌ | 🟡 | 🟡 | ❌ | 🟡 | 🟡 settings | 🟡 |
 | L6 What X did | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ❌ | ❌ | ❌ |
 | L7 What I remember | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 chat only | ❌ |
 | C2 cards + chips | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ |
@@ -172,3 +172,19 @@ voice → AILA/ORIN; page control + previews → ORIN.
   when a role has missions off; 2000-character limit (others 4000); "weekdays" = Mon–Sat.
 - NOVA: online dot is static; history empty unless "Save my chats" is switched on.
 - TARA: new tickets are saved with no confirm; no Chat/Agent mode, no MCP, no limits.
+
+## Menu bar and section pages (kit 1.3.0)
+
+Every agent page has ONE menu bar under the header, the same items in the same order on every portal:
+
+💬 Chat · ⏳ Waiting for you (n) · 📥 Inbox (n, when the portal has one) · 🎯 Missions (on/total) ·
+⚙️ Workflows (active/total, when the portal has automations) · 📋 Activity · 🕘 History · 🧠 Memory ·
+💡 What I noticed · 🧰 What I can do.
+
+- Each item opens its section as a **full page** in place of the chat (← Back to chat, or Esc, returns).
+  This replaces the side drawers of 1.2.
+- Each item is a link `?open=<id>` (waiting, inbox, missions, automations, activity, history, memory,
+  noticed, catalogue): a page can be bookmarked, shared, or opened in a new tab. Example: KAIRO's
+  workflows are at `<KAIRO agent page>?open=automations`.
+- The left rail keeps only **History** (recent chats), hidden or shown with ☰.
+- The header keeps only New chat, Re-read, Connect AI tools and Settings.
