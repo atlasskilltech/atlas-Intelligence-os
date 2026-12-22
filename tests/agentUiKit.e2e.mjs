@@ -36,13 +36,13 @@ test("boot: header, every rail section and the canonical labels", async () => {
   const { page, errors } = await open();
   const text = await page.textContent(".aui");
   for (const label of ["AILA", "ATLAS Intelligent Lead Assistant", "Ready", "3 of 200 questions today", "New chat", "Re-read", "What I can do", "Connect AI tools", "Settings",
-    "History", "Waiting for you", "Inbox", "Missions", "Runs by itself", "29/32", "What AILA did", "What I remember",
+    "History", "Waiting for you", "Inbox", "Missions", "Workflows", "29/32", "Activity", "Memory",
     "What I noticed", "Prepare fix", "Chat", "Agent", "Ask me first", "Just do it", "Replies in", "Report", "Text", "Talk",
     "Enter to send", "AILA can be wrong — check figures that matter", "I only see what you can open"]) {
     assert.ok(text.includes(label), `missing label: ${label}`);
   }
   assert.match(await page.textContent(".aui-greet"), /^Good (morning|afternoon|evening), Prasun! I'm AILA\.$/);
-  assert.equal(await page.textContent(".aui-sec[data-sec=waiting] .aui-count"), "2");
+  assert.equal(await page.textContent(".aui-nav [data-nav=waiting] .aui-count"), "2");
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -99,19 +99,19 @@ test("Chat mode hands off to Agent mode; the proposal is confirmed in the chat",
 
 test("Waiting for you: approve and say no with a note; decided tab", async () => {
   const { page } = await open();
-  await page.click(".aui-sec[data-sec=waiting] .aui-link");
-  await page.waitForSelector(".aui-drawer .aui-proposal");
-  const before = await page.locator(".aui-drawer .aui-proposal").count();
-  await page.locator(".aui-drawer .aui-proposal").first().locator("text=Say no").click();
+  await page.click(".aui-nav [data-nav=waiting]");
+  await page.waitForSelector(".aui-page .aui-proposal");
+  const before = await page.locator(".aui-page .aui-proposal").count();
+  await page.locator(".aui-page .aui-proposal").first().locator("text=Say no").click();
   await page.fill(".aui-modal textarea", "Mumbai team owns these");
   await page.click(".aui-modal button.aui-primary");
-  await page.waitForSelector(".aui-drawer .aui-st-cancelled");
+  await page.waitForSelector(".aui-page .aui-st-cancelled");
   const rej = calls(/\/ui\/waiting\/[^/]+\/reject$/, "POST").at(-1);
   assert.equal(rej.body.note, "Mumbai team owns these");
-  await page.locator(".aui-drawer .aui-proposal button:has-text('Approve')").first().click();
-  await page.waitForSelector(".aui-drawer .aui-st-done");
-  await page.click(".aui-drawer .aui-seg >> text=Already decided");
-  await page.waitForSelector(".aui-drawer .aui-proposal .aui-st-cancelled");
+  await page.locator(".aui-page .aui-proposal button:has-text('Approve')").first().click();
+  await page.waitForSelector(".aui-page .aui-st-done");
+  await page.click(".aui-page .aui-seg >> text=Already decided");
+  await page.waitForSelector(".aui-page .aui-proposal .aui-st-cancelled");
   assert.ok(before >= 1);
   await page.close();
 });
@@ -131,20 +131,20 @@ test("What I noticed: Prepare fix creates a proposal; Re-read refreshes the time
 
 test("Missions: create from the form, run now, pause", async () => {
   const { page } = await open();
-  await page.click(".aui-sec[data-sec=missions] >> text=＋ New");
-  await page.fill(".aui-drawer input[aria-label=Name]", "Morning untouched leads");
-  await page.fill(".aui-drawer textarea", "List leads untouched for 24 h by counsellor");
-  await page.selectOption(".aui-drawer select", "weekdays 09:00");
-  await page.check(".aui-drawer input[type=checkbox]");
-  await page.click(".aui-drawer >> text=Save");
-  await page.waitForSelector(".aui-drawer >> text=Morning untouched leads");
+  await page.click(".aui-nav [data-nav=missions]"); await page.click(".aui-page >> text=＋ New mission");
+  await page.fill(".aui-page input[aria-label=Name]", "Morning untouched leads");
+  await page.fill(".aui-page textarea", "List leads untouched for 24 h by counsellor");
+  await page.selectOption(".aui-page select", "weekdays 09:00");
+  await page.check(".aui-page input[type=checkbox]");
+  await page.click(".aui-page >> text=Save");
+  await page.waitForSelector(".aui-page >> text=Morning untouched leads");
   const created = calls(/\/ui\/missions$/, "POST").at(-1).body;
   assert.deepEqual(created, { name: "Morning untouched leads", prompt: "List leads untouched for 24 h by counsellor", schedule: "weekdays 09:00", mayPrepare: true });
-  const row = page.locator(".aui-drawer .aui-mission", { hasText: "Morning untouched leads" });
+  const row = page.locator(".aui-page .aui-mission", { hasText: "Morning untouched leads" });
   await row.locator("text=Run now").click();
   await page.waitForSelector(".aui-toast >> text=ran: all clear");
   await row.locator("text=Pause").click();
-  await page.waitForSelector(".aui-drawer .aui-mission:has-text('Morning untouched leads') >> text=Resume");
+  await page.waitForSelector(".aui-page .aui-mission:has-text('Morning untouched leads') >> text=Resume");
   await page.close();
 });
 
@@ -156,22 +156,22 @@ test("History: all users opens someone else's chat read-only; rename my chat", a
   assert.ok(await page.evaluate(() => document.querySelector(".aui").classList.contains("aui-readonly")));
   await page.click("text=Back to my chat");
   await page.click(".aui-sec[data-sec=history] .aui-seg >> text=Mine");
-  await page.click(".aui-sec[data-sec=history] .aui-link");
-  await page.locator(".aui-drawer .aui-hist", { hasText: "Create a CRM support ticket" }).locator("text=Rename").click();
+  await page.click(".aui-nav [data-nav=history]");
+  await page.locator(".aui-page .aui-hist", { hasText: "Create a CRM support ticket" }).locator("text=Rename").click();
   await page.fill(".aui-modal input", "CRM ticket — filters");
   await page.click(".aui-modal >> text=Save");
-  await page.waitForSelector(".aui-drawer >> text=CRM ticket — filters");
+  await page.waitForSelector(".aui-page >> text=CRM ticket — filters");
   await page.close();
 });
 
 test("Memory: teach and forget; Ask me first / Just do it is stored, a refusal reverts it", async () => {
   const { page } = await open();
-  await page.click(".aui-sec[data-sec=memory] .aui-link");
-  await page.fill(".aui-drawer input[aria-label='Teach AILA']", "My target is 40 admissions a month.");
-  await page.click(".aui-drawer button[type=submit]");
-  await page.waitForSelector(".aui-drawer >> text=My target is 40 admissions a month.");
-  await page.locator(".aui-drawer li", { hasText: "My target is 40" }).locator("text=Forget").click();
-  await page.waitForFunction(() => !document.querySelector(".aui-drawer").textContent.includes("My target is 40"));
+  await page.click(".aui-nav [data-nav=memory]");
+  await page.fill(".aui-page input[aria-label='Teach AILA']", "My target is 40 admissions a month.");
+  await page.click(".aui-page button[type=submit]");
+  await page.waitForSelector(".aui-page >> text=My target is 40 admissions a month.");
+  await page.locator(".aui-page li", { hasText: "My target is 40" }).locator("text=Forget").click();
+  await page.waitForFunction(() => !document.querySelector(".aui-page").textContent.includes("My target is 40"));
   await page.keyboard.press("Escape");
   await page.click(".aui-seg >> text=Just do it");
   assert.match(await page.textContent(".aui-hint"), /Just do it: safe changes go ahead/);
@@ -205,16 +205,19 @@ test("small screens: the rail is a drawer behind ☰; launcher opens the agent o
 test("v1.1: boot.schedules and limits.missionChars shape the mission form; ＋ New hides without canCreate", async () => {
   state.bootExtra = { schedules: [{ value: "daily 08:00", text: "Every day at 08:00" }, { value: "hourly :15", text: "Every hour at :15" }], limits: { maxChars: 4000, maxFiles: 5, accept: ".csv", missionChars: 3000 } };
   const { page, errors } = await open();
-  await page.click(".aui-sec[data-sec=missions] >> text=＋ New");
-  const opts = await page.$$eval(".aui-drawer select option", (os) => os.map((o) => o.value));
+  await page.click(".aui-nav [data-nav=missions]"); await page.click(".aui-page >> text=＋ New mission");
+  const opts = await page.$$eval(".aui-page select option", (os) => os.map((o) => o.value));
   assert.deepEqual(opts, ["daily 08:00", "hourly :15"]);
-  assert.equal(await page.getAttribute(".aui-drawer textarea", "maxlength"), "3000");
+  assert.equal(await page.getAttribute(".aui-page textarea", "maxlength"), "3000");
   await page.close();
   state.bootExtra = {};
   const keep = state.missionsCanCreate;
   state.missionsCanCreate = false;
   const second = await open();
-  await second.page.waitForFunction(() => document.querySelector(".aui-sec[data-sec=missions] .aui-link")?.hidden === true);
+  await second.page.click(".aui-nav [data-nav=missions]");
+  await second.page.waitForSelector(".aui-page .aui-page-body");
+  await second.page.waitForTimeout(300);
+  assert.equal(await second.page.locator(".aui-page >> text=＋ New mission").count(), 0);
   state.missionsCanCreate = keep;
   assert.deepEqual(errors, []);
   await second.page.close();
@@ -228,18 +231,18 @@ test("v1.1: a fix with several proposals shows them all; Re-read after a chat op
   assert.equal(await page.locator(".aui-log .aui-proposal").count(), 2);
   assert.equal(await page.isVisible(".aui-welcome"), false);
   await page.click(".aui-head >> text=↻ Re-read");
-  await page.waitForSelector(".aui-drawer .aui-noticed-item");
+  await page.waitForSelector(".aui-page .aui-noticed-item");
   state.noticed.pop();
   await page.close();
 });
 
 test("v1.1: deep links ?open=missions, ?open=waiting&focus=, ?q= only fills; hooks headerActions and ask; X-Requested-With", async () => {
-  let { page } = await open("/?open=missions");
-  await page.waitForSelector(".aui-drawer >> text=AILA hourly watcher");
+  let { page } = await open("/?open=missions", undefined, ".aui-page h2");
+  await page.waitForSelector(".aui-page >> text=AILA hourly watcher");
   await page.close();
   state.waiting.push(state.proposalFor("pf", { title: "Focus me" }));
-  ({ page } = await open("/?open=waiting&focus=pf"));
-  await page.waitForSelector(".aui-drawer .aui-proposal.aui-focus[data-id=pf]");
+  ({ page } = await open("/?open=waiting&focus=pf", undefined, ".aui-page h2"));
+  await page.waitForSelector(".aui-page .aui-proposal.aui-focus[data-id=pf]");
   await page.close();
   const before = calls(/\/ui\/ask$/, "POST").length;
   ({ page } = await open("/?q=" + encodeURIComponent("Which leads are idle?")));
@@ -262,9 +265,9 @@ test("v1.1: notice banner, chips as {label, send}, agent-made cards don't say As
   assert.equal(await page.textContent(".aui-notice-warn"), "Maintenance tonight at 10 pm");
   state.bootExtra = {};
   state.waiting.push(state.proposalFor("pa", { title: "Watcher fix", agentOriginated: true, requestedBy: { name: "Prasun" } }));
-  await page.click(".aui-sec[data-sec=waiting] .aui-sec-title");
-  await page.waitForSelector(".aui-drawer .aui-proposal >> text=Watcher fix");
-  const agentMade = await page.$$eval(".aui-drawer .aui-proposal", (cs) => cs.filter((c) => /prepared this/.test(c.textContent)).map((c) => /Asked by/.test(c.textContent)));
+  await page.click(".aui-nav [data-nav=waiting]");
+  await page.waitForSelector(".aui-page .aui-proposal >> text=Watcher fix");
+  const agentMade = await page.$$eval(".aui-page .aui-proposal", (cs) => cs.filter((c) => /prepared this/.test(c.textContent)).map((c) => /Asked by/.test(c.textContent)));
   assert.ok(agentMade.length && agentMade.every((x) => x === false));
   await page.close();
 });
@@ -323,9 +326,9 @@ test("v1.2: open / hide the side panel, each section, suggestions and What I not
   await page.goto(base + "/");
   await page.waitForSelector(".aui-noticed-item");
   // a rail section
-  await page.click(".aui-sec[data-sec=missions] .aui-fold");
-  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), false);
-  assert.equal(await page.getAttribute(".aui-sec[data-sec=missions] .aui-fold", "aria-expanded"), "false");
+  await page.click(".aui-sec[data-sec=history] .aui-fold");
+  assert.equal(await page.isVisible(".aui-sec[data-sec=history] .aui-sec-body"), false);
+  assert.equal(await page.getAttribute(".aui-sec[data-sec=history] .aui-fold", "aria-expanded"), "false");
   // suggestions and What I noticed
   await page.click(".aui-suggest-toggle");
   assert.equal(await page.isVisible(".aui-cards"), false);
@@ -341,12 +344,11 @@ test("v1.2: open / hide the side panel, each section, suggestions and What I not
   assert.equal(await page.isVisible(".aui-noticed-item"), false, "What I noticed stays folded");
   await page.click(".aui-rail-toggle");
   assert.equal(await page.isVisible(".aui-rail"), true);
-  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), false, "missions stays folded");
-  assert.equal(await page.isVisible(".aui-sec[data-sec=history] .aui-sec-body"), true);
-  await page.click(".aui-sec[data-sec=missions] .aui-fold");
+  assert.equal(await page.isVisible(".aui-sec[data-sec=history] .aui-sec-body"), false, "history stays folded");
+  await page.click(".aui-sec[data-sec=history] .aui-fold");
   await page.click(".aui-suggest-toggle");
   await page.click(".aui-noticed-head .aui-fold");
-  assert.equal(await page.isVisible(".aui-sec[data-sec=missions] .aui-sec-body"), true);
+  assert.equal(await page.isVisible(".aui-sec[data-sec=history] .aui-sec-body"), true);
   assert.equal(await page.isVisible(".aui-cards"), true);
   assert.equal(await page.isVisible(".aui-noticed-item"), true);
   // a rail hidden on a big screen still opens as a drawer on a phone
@@ -355,4 +357,28 @@ test("v1.2: open / hide the side panel, each section, suggestions and What I not
   await page.click(".aui-rail-toggle");
   assert.equal(await page.isVisible(".aui-rail"), true);
   await ctx.close();
+});
+
+// ---------------- v1.3
+test("v1.3: one menu bar opens each section as its own page; ?open= deep-links; the rail keeps only History", async () => {
+  const { page, errors } = await open();
+  const labels = await page.$$eval(".aui-nav .aui-nav-label", (ls) => ls.map((l) => l.textContent));
+  assert.deepEqual(labels, ["Chat", "Waiting for you", "Inbox", "Missions", "Workflows", "Activity", "History", "Memory", "What I noticed", "What I can do"]);
+  assert.deepEqual(await page.$$eval(".aui-rail .aui-sec", (ss) => ss.map((s) => s.dataset.sec)), ["history"]);
+  await page.click(".aui-nav [data-nav=automations]");
+  await page.waitForSelector(".aui-page h2 >> text=Workflows");
+  assert.equal(await page.isVisible(".aui-composer"), false);
+  assert.match(page.url(), /[?&]open=automations/);
+  assert.equal(await page.getAttribute(".aui-nav [data-nav=automations]", "aria-current"), "page");
+  await page.click(".aui-page >> text=← Back to chat");
+  assert.equal(await page.isVisible(".aui-composer"), true);
+  assert.doesNotMatch(page.url(), /open=/);
+  await page.close();
+  const deep = await open("/?open=missions", undefined, ".aui-page h2");
+  await deep.page.waitForSelector(".aui-page h2 >> text=Missions");
+  await deep.page.keyboard.press("Escape");
+  assert.equal(await deep.page.isVisible(".aui-composer"), true);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(deep.errors, []);
+  await deep.page.close();
 });

@@ -130,11 +130,11 @@ it uses `POST /voice/transcribe` (multipart: `audio` (webm/ogg blob), `lang` →
 | `launcher` | `key: "a"` — Alt+A opens/closes the slide-over; Esc closes it. The embed page must allow same-origin framing (`X-Frame-Options: SAMEORIGIN` / `frame-ancestors 'self'`). |
 | `launcher` handle (1.1.1) | `AtlasAgentUI.launcher(o)` returns `{ open, close, destroy }` (the same one if called again); `destroy()` removes the button, slide-over and key listener — call it on client-side navigation in single-page apps |
 | embed | the welcome cards are hidden in the slide-over (starters stay) |
-| What I noticed | after a conversation starts, ↻ Re-read opens it in a drawer |
+| What I noticed | after a conversation starts, ↻ Re-read opens it as a page |
 
 ## v1.2 — open or hide any part; the composer always on screen
 - **☰** shows or hides the side panel on every screen size: a drawer on phones and in the slide-over, a column on big screens.
-- Each side-panel section (History, Waiting for you, Inbox, Missions, Runs by itself, What {agent} did, What I remember) has a **▾ / ▸** to fold it.
+- Since 1.3.0 the side panel holds only History; every other section (Waiting for you, Inbox, Missions, Workflows, Activity, Memory, What I noticed, What I can do) is an item of the menu bar under the header and opens as a full page (`?open=<id>`). See AGENT_PAGE_STANDARD.md → Menu bar.
 - On the welcome screen, **Hide suggestions** folds the cards and starter questions, and **▾** folds What I noticed.
 - What a person opens or hides is kept in their browser per page (`localStorage` key `atlas-agent-ui:layout:<base>`).
 - **Fit:** the kit sizes itself to fill the window below wherever the portal puts it, with a 12 px margin and at least 420 px, and re-fits on resize. The composer is therefore always on screen and the portal container needs no height. Options: `fit: false` (the portal sizes it), `fitBottom: <px>`. The handle has `fit()` for after the portal's own layout changes.
