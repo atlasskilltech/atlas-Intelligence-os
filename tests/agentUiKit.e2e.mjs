@@ -452,3 +452,51 @@ test("v1.7: a workflow the portal marks canToggle is switched on / off right on 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+// ---------------- v1.8
+test("v1.8: the floating button drags anywhere and stays there; a drag never opens the agent; the header pill opens it too", async () => {
+  const other = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await other.goto(base + "/other.html");
+  await other.evaluate(() => localStorage.clear());
+  await other.reload();
+  // header pill sits before OUT and opens / closes the same slide-over
+  assert.equal(await other.evaluate(() => document.querySelector("#hdr .aui-pill + #inout") !== null), true, "pill before OUT");
+  await other.click(".aui-pill");
+  await other.waitForSelector(".aui-slide iframe");
+  await other.click(".aui-pill");
+  await other.waitForSelector(".aui-slide", { state: "detached" });
+  // drag the floating button to the top-left area
+  const b = await other.locator(".aui-launcher").boundingBox();
+  await other.mouse.move(b.x + 28, b.y + 28);
+  await other.mouse.down();
+  await other.mouse.move(300, 200, { steps: 8 });
+  await other.mouse.up();
+  await other.waitForTimeout(100);
+  assert.equal(await other.locator(".aui-slide").count(), 0, "a drag does not open the agent");
+  const moved = await other.locator(".aui-launcher").boundingBox();
+  assert.ok(Math.abs(moved.x - 272) < 3 && Math.abs(moved.y - 172) < 3, "button followed the pointer: " + JSON.stringify(moved));
+  // remembered across reloads
+  await other.reload();
+  const again = await other.locator(".aui-launcher").boundingBox();
+  assert.ok(Math.abs(again.x - moved.x) < 2 && Math.abs(again.y - moved.y) < 2, "position remembered");
+  // a plain click still opens it, on the button's side of the screen
+  await other.waitForTimeout(800);
+  await other.click(".aui-launcher");
+  await other.waitForSelector(".aui-slide iframe");
+  const slide = await other.locator(".aui-slide").boundingBox();
+  assert.ok(slide.x < 100, "opens on the left when the button is on the left");
+  await other.keyboard.press("Escape");
+  // a window too small for the stored spot keeps the button on screen (the stored spot is not rewritten)
+  await other.setViewportSize({ width: 250, height: 180 });
+  const small = await other.locator(".aui-launcher").boundingBox();
+  assert.ok(small.x + small.width <= 250 && small.y + small.height <= 180, "kept on screen");
+  await other.setViewportSize({ width: 1200, height: 800 });
+  const back = await other.locator(".aui-launcher").boundingBox();
+  assert.ok(Math.abs(back.x - moved.x) < 2, "the stored spot comes back");
+  await other.evaluate(() => AtlasAgentUI.launcher().resetPosition());
+  const home = await other.locator(".aui-launcher").boundingBox();
+  assert.ok(home.x > 1100 && home.y > 700, "reset puts it back bottom-right");
+  await other.evaluate(() => AtlasAgentUI.launcher().destroy());
+  assert.equal(await other.locator(".aui-pill").count(), 0);
+  await other.close();
+});

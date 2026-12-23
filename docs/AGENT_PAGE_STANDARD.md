@@ -40,7 +40,9 @@ this workspace). The gap table is at the end.
 - Every rail section opens a **drawer** (right side) with the full list; the rail shows the top 3–5
   items and a count. Same drawer component everywhere.
 - A **floating launcher** (the avatar, bottom right) on every other page of the portal opens the same
-  agent as a slide-over (`?embed=1` of this page). ORIN's page-control features work in the slide-over.
+  agent as a slide-over (`?embed=1` of this page). The person can drag it anywhere and it stays there
+  (kit 1.8). Where the portal has a header bar, the agent ALSO has a pill (avatar + name) there, opening
+  the same slide-over. ORIN's page-control features work in the slide-over.
 - The full page lives at `/<portal>/agent` (existing paths stay as redirects).
 
 ## 2. Required features (canonical labels)

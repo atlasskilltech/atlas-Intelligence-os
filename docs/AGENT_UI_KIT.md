@@ -140,6 +140,18 @@ it uses `POST /voice/transcribe` (multipart: `audio` (webm/ogg blob), `lang` →
 - **Fit:** the kit sizes itself to fill the window below wherever the portal puts it, with a 12 px margin and at least 420 px, and re-fits on resize. The composer is therefore always on screen and the portal container needs no height. Options: `fit: false` (the portal sizes it), `fitBottom: <px>`. The handle has `fit()` for after the portal's own layout changes.
 - The header stays on one row: long meanings and taglines shorten instead of pushing the buttons down (it wraps only below 1100 px).
 
+## v1.8 — a movable floating button, and a header pill
+
+- The floating launcher can be **dragged anywhere** on the screen. The spot is remembered per person on
+  this device (`localStorage`, key `aui-launcher-pos:<user>:<name>` — pass `user` to keep two people on one
+  machine apart), kept on screen when the window shrinks (display only; the stored spot is not rewritten),
+  and a press that moves less than 4px is a click. The click that ends a drag never opens the agent.
+  The slide-over opens on the side of the screen the button sits on.
+- `header`: a selector or element; the launcher ALSO puts a pill (avatar + name) there. `headerBefore`: a
+  selector inside it to sit before (e.g. the IN/OUT button). The pill opens the same slide-over, dropping
+  down under the pill. `floating: false` keeps only the pill.
+- The handle adds `toggle()` and `resetPosition()` (back to bottom-right).
+
 ## Conformance
 `tests/agentUiKit.e2e.mjs` (IntelligenceOS) runs the kit against `tools/agent-ui-demo/mock-server.mjs`
 — a complete in-memory implementation of this contract, also the reference for portal adapters. Each
