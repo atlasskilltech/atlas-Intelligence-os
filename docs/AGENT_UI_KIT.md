@@ -156,3 +156,18 @@ it uses `POST /voice/transcribe` (multipart: `audio` (webm/ogg blob), `lang` →
 `tests/agentUiKit.e2e.mjs` (IntelligenceOS) runs the kit against `tools/agent-ui-demo/mock-server.mjs`
 — a complete in-memory implementation of this contract, also the reference for portal adapters. Each
 portal adds an adapter test that calls its own endpoints and checks the shapes above.
+
+## v1.9 — one look on every portal
+
+- **Portal font.** The page uses the portal's own font (it inherits it). Only a page that sets no font
+  (the browser's serif default) gets the system font stack.
+- **Line icons.** Tabs, header buttons and composer buttons draw one set of line icons (`stroke =
+  currentColor`), no emoji. Mode buttons read plain "Chat" / "Agent".
+- **One row of tabs.** The menu bar never wraps; it scrolls sideways when narrow. The open tab is
+  underlined in the agent's colour, its count tinted.
+- **Full name is the tagline.** Under the agent's name the header prints `agent.meaning`
+  (AILA — "ATLAS Intelligent Lead Assistant"); `agent.tagline` moves to the tooltip.
+- **Slim pop-up.** The slide-over has no second title bar: Open full page and Close float over the
+  agent's own header, which is one row (32px avatar, name + full name, a status dot, icon-only
+  New chat / Re-read). The composer is tighter and its hint is one line.
+- **Fix:** the v1.8 header-pill style no longer leaks onto the small On / Off and voice pills.

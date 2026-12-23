@@ -84,7 +84,7 @@ test("server text is never HTML: a script-looking answer renders as text", async
 
 test("Chat mode hands off to Agent mode; the proposal is confirmed in the chat", async () => {
   const { page } = await open();
-  await page.click(".aui-seg >> text=💬 Chat");
+  await page.click(".aui-composer .aui-seg >> [role=radio]:text-is(\"Chat\")");
   assert.match(await page.textContent(".aui-hint"), /Chat mode: I only answer/);
   await page.fill(".aui-textarea", "Reassign the idle leads");
   await page.keyboard.press("Enter");
@@ -230,7 +230,7 @@ test("v1.1: a fix with several proposals shows them all; Re-read after a chat op
   await page.waitForSelector(".aui-log .aui-proposal >> text=Assign 3 unowned leads");
   assert.equal(await page.locator(".aui-log .aui-proposal").count(), 2);
   assert.equal(await page.isVisible(".aui-welcome"), false);
-  await page.click(".aui-head >> text=↻ Re-read");
+  await page.click(".aui-head [aria-label=\"Re-read\"]");
   await page.waitForSelector(".aui-page .aui-noticed-item");
   state.noticed.pop();
   await page.close();
@@ -488,6 +488,7 @@ test("v1.8: the floating button drags anywhere and stays there; a drag never ope
   await other.keyboard.press("Escape");
   // a window too small for the stored spot keeps the button on screen (the stored spot is not rewritten)
   await other.setViewportSize({ width: 250, height: 180 });
+  await other.waitForTimeout(300);
   const small = await other.locator(".aui-launcher").boundingBox();
   assert.ok(small.x + small.width <= 250 && small.y + small.height <= 180, "kept on screen");
   await other.setViewportSize({ width: 1200, height: 800 });
@@ -499,4 +500,31 @@ test("v1.8: the floating button drags anywhere and stays there; a drag never ope
   await other.evaluate(() => AtlasAgentUI.launcher().destroy());
   assert.equal(await other.locator(".aui-pill").count(), 0);
   await other.close();
+});
+
+test("v1.9: line icons, one row of tabs, the full name as the tagline, a slim pop-up header", async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 820 } });
+  await page.goto(base + "/");
+  await page.waitForSelector(".aui-nav");
+  assert.equal(await page.evaluate(() => window.AtlasAgentUI.version), "1.9.0");
+  // every tab and every header button draws a line icon, never an emoji
+  assert.equal(await page.locator(".aui-nav-item .aui-nav-icon svg").count(), await page.locator(".aui-nav-item").count());
+  const navText = await page.locator(".aui-nav").innerText();
+  assert.ok(!/\p{Extended_Pictographic}/u.test(navText), "no emoji in the tabs: " + navText);
+  assert.ok(await page.locator(".aui-head [aria-label='New chat'] svg").count() === 1);
+  // one row of tabs
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".aui-nav")).flexWrap), "nowrap");
+  // the full name is the tagline
+  assert.equal(await page.locator(".aui-head .aui-tagline").innerText(), "ATLAS Intelligent Lead Assistant");
+  // pop-up: no second title bar, header is one slim row
+  const other = await browser.newPage({ viewport: { width: 1300, height: 860 } });
+  await other.goto(base + "/other.html"); await other.evaluate(() => localStorage.clear()); await other.reload();
+  await other.click(".aui-launcher"); await other.waitForSelector(".aui-slide iframe");
+  assert.equal(await other.locator(".aui-slide-head strong").count(), 0, "no duplicate name bar");
+  const frame = other.frameLocator(".aui-slide iframe");
+  await frame.locator(".aui-head .aui-tagline").waitFor();
+  assert.equal(await frame.locator(".aui-head .aui-tagline").innerText(), "ATLAS Intelligent Lead Assistant");
+  const hh = await frame.locator(".aui-head").boundingBox();
+  assert.ok(hh.height < 64, "slim pop-up header: " + hh.height);
+  await page.close(); await other.close();
 });
